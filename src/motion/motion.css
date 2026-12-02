@@ -1,0 +1,109 @@
+@layer motion {
+  :root {
+    /* Motion Durations */
+    --duration-fast: 110ms;
+    --duration-base: 180ms;
+    --duration-slow: 260ms;
+
+    /* Motion Easings */
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+    --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+    /* Interactive Press Scale */
+    --press-scale: 0.97;
+    --motion-distance-sm: 6px;
+    --motion-distance-md: 12px;
+  }
+
+  /* User "Reduce motion" setting inside app */
+  :root[data-reduced-motion='true'] {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+    --press-scale: 1;
+    --motion-distance-sm: 0px;
+    --motion-distance-md: 0px;
+  }
+
+  /* OS-level prefers-reduced-motion */
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --duration-fast: 0ms;
+      --duration-base: 0ms;
+      --duration-slow: 0ms;
+      --press-scale: 1;
+      --motion-distance-sm: 0px;
+      --motion-distance-md: 0px;
+    }
+  }
+
+  @keyframes ap-fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes ap-fade-out {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+
+  @keyframes ap-scale-in {
+    from {
+      opacity: 0;
+      transform: translateY(var(--motion-distance-sm)) scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes ap-scale-out {
+    from {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: translateY(var(--motion-distance-sm)) scale(0.97);
+    }
+  }
+
+  @keyframes ap-view-enter {
+    from {
+      opacity: 0;
+      transform: translateY(var(--motion-distance-sm));
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes ap-shimmer {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(100%);
+    }
+  }
+
+  @keyframes ap-spin {
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}

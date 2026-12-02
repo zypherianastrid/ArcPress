@@ -1,0 +1,246 @@
+@layer tokens {
+  :root {
+    /* Typography */
+    --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', 'Cascadia Code', ui-monospace, SFMono-Regular, monospace;
+
+    --text-xs: 11px;
+    --text-sm: 12px;
+    --text-base: 13px;
+    --text-md: 14px;
+    --text-lg: 16px;
+    --text-xl: 20px;
+
+    --leading-tight: 1.25;
+    --leading-base: 1.4;
+    --leading-relaxed: 1.55;
+
+    --font-regular: 400;
+    --font-medium: 500;
+    --font-semibold: 600;
+
+    /* 4px Grid Spacing */
+    --space-0: 0px;
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-7: 28px;
+    --space-8: 32px;
+    --space-10: 40px;
+
+    /* Radii */
+    --radius-xs: 5px;
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 10px;
+    --radius-xl: 12px;
+    --radius-pill: 9999px;
+
+    /* Z-Index Scale */
+    --z-base: 0;
+    --z-sticky: 10;
+    --z-dropdown: 100;
+    --z-popover: 200;
+    --z-drawer: 300;
+    --z-modal: 400;
+    --z-toast: 500;
+    --z-tooltip: 600;
+    --z-command: 700;
+
+    /* Density (Default: Comfortable - matches ArchivePeak UI-project) */
+    --titlebar-height: 40px;
+    --statusbar-height: 28px;
+    --sidebar-width: 200px;
+    --nav-item-height: 36px;
+    --control-height: 36px;
+    --control-height-sm: 26px;
+    --workspace-pad-y: 24px;
+    --workspace-pad-x: 28px;
+    --workspace-gap: 16px;
+
+    /* Accent (Default: Blue #7C9CFF) */
+    --accent: #7C9CFF;
+    --accent-hover: #90ACFF;
+    --accent-active: #6889F5;
+    --accent-contrast: #0B0D14;
+    --accent-subtle: #1B2236;
+
+    /* Dark Theme (Default - matches ArchivePeak UI-project) */
+    color-scheme: dark;
+    --bg-app: #0E0F12;
+    --bg-surface: #15171B;
+    --bg-sunken: #101216;
+    --bg-elevated: #1C1F25;
+    --bg-hover: #23262D;
+
+    --text-primary: #E8EAED;
+    --text-muted: #8B919C;
+
+    --border-subtle: #1E2127;
+    --border-default: #23262D;
+    --border-strong: #272B33;
+    --border-control: #2A2E36;
+    --border-dashed: #2F343E;
+
+    /* Semantic Status Colors */
+    --status-running-fg: #7C9CFF;
+    --status-running-bg: #1B2236;
+    --status-paused-fg: #F2C76B;
+    --status-paused-bg: #2B2415;
+    --status-waiting-fg: #8B919C;
+    --status-waiting-bg: #1C1F25;
+    --status-success-fg: #6FD39B;
+    --status-success-bg: #14261D;
+    --status-danger-fg: #FF8A80;
+    --status-danger-bg: #2C1618;
+
+    /* Shadows */
+    --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.24);
+    --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.4);
+
+    /* Focus Ring */
+    --focus-ring-color: var(--accent);
+    --focus-ring-width: 2px;
+    --focus-ring-offset: 2px;
+  }
+
+  /* Light Theme */
+  :root[data-theme='light'] {
+    color-scheme: light;
+    --bg-app: #F6F7F9;
+    --bg-surface: #FFFFFF;
+    --bg-sunken: #EEF0F4;
+    --bg-elevated: #E6E9EF;
+    --bg-hover: #DCE0E8;
+
+    --text-primary: #14171F;
+    --text-muted: #5A6270;
+
+    --border-subtle: #E5E8EE;
+    --border-default: #D8DCE4;
+    --border-strong: #C9CFD9;
+    --border-control: #BFC6D2;
+    --border-dashed: #AAB3C2;
+
+    --accent-subtle: #E6ECFF;
+
+    --status-running-fg: #2E5BFF;
+    --status-running-bg: #E6ECFF;
+    --status-paused-fg: #9A6700;
+    --status-paused-bg: #FFF3D6;
+    --status-waiting-fg: #5A6270;
+    --status-waiting-bg: #E6E9EF;
+    --status-success-fg: #18794E;
+    --status-success-bg: #E2F5EB;
+    --status-danger-fg: #C62828;
+    --status-danger-bg: #FDEAEA;
+
+    --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.08);
+    --shadow-overlay: 0 8px 24px rgba(15, 23, 42, 0.14);
+  }
+
+  /* System Theme -> Light when OS prefers light */
+  @media (prefers-color-scheme: light) {
+    :root[data-theme='system'] {
+      color-scheme: light;
+      --bg-app: #F6F7F9;
+      --bg-surface: #FFFFFF;
+      --bg-sunken: #EEF0F4;
+      --bg-elevated: #E6E9EF;
+      --bg-hover: #DCE0E8;
+
+      --text-primary: #14171F;
+      --text-muted: #5A6270;
+
+      --border-subtle: #E5E8EE;
+      --border-default: #D8DCE4;
+      --border-strong: #C9CFD9;
+      --border-control: #BFC6D2;
+      --border-dashed: #AAB3C2;
+
+      --accent-subtle: #E6ECFF;
+
+      --status-running-fg: #2E5BFF;
+      --status-running-bg: #E6ECFF;
+      --status-paused-fg: #9A6700;
+      --status-paused-bg: #FFF3D6;
+      --status-waiting-fg: #5A6270;
+      --status-waiting-bg: #E6E9EF;
+      --status-success-fg: #18794E;
+      --status-success-bg: #E2F5EB;
+      --status-danger-fg: #C62828;
+      --status-danger-bg: #FDEAEA;
+
+      --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.08);
+      --shadow-overlay: 0 8px 24px rgba(15, 23, 42, 0.14);
+    }
+  }
+
+  /* Accent Presets */
+  :root[data-accent='emerald'] {
+    --accent: #6FD39B;
+    --accent-hover: #83DDA9;
+    --accent-active: #57C186;
+    --accent-contrast: #07170F;
+    --accent-subtle: #14261D;
+  }
+
+  :root[data-accent='violet'] {
+    --accent: #A78BFA;
+    --accent-hover: #B8A1FC;
+    --accent-active: #9171F8;
+    --accent-contrast: #0D091A;
+    --accent-subtle: #211A36;
+  }
+
+  :root[data-accent='amber'] {
+    --accent: #F2C76B;
+    --accent-hover: #F5D285;
+    --accent-active: #E8B54A;
+    --accent-contrast: #1A1305;
+    --accent-subtle: #2B2415;
+  }
+
+  :root[data-accent='rose'] {
+    --accent: #FF8A80;
+    --accent-hover: #FFA098;
+    --accent-active: #F56F63;
+    --accent-contrast: #1C0807;
+    --accent-subtle: #2C1618;
+  }
+
+  /* Compact Density */
+  :root[data-density='compact'] {
+    --titlebar-height: 36px;
+    --statusbar-height: 24px;
+    --sidebar-width: 184px;
+    --nav-item-height: 32px;
+    --control-height: 32px;
+    --control-height-sm: 24px;
+    --workspace-pad-y: 16px;
+    --workspace-pad-x: 20px;
+    --workspace-gap: 12px;
+  }
+
+  /* Windows High Contrast / Forced Colors Mode */
+  @media (forced-colors: active) {
+    :root {
+      --bg-app: Canvas;
+      --bg-surface: Canvas;
+      --bg-sunken: Canvas;
+      --bg-elevated: ButtonFace;
+      --text-primary: CanvasText;
+      --text-muted: GrayText;
+      --border-subtle: CanvasText;
+      --border-default: CanvasText;
+      --border-strong: CanvasText;
+      --border-control: ButtonText;
+      --accent: Highlight;
+      --accent-contrast: HighlightText;
+      --focus-ring-color: Highlight;
+    }
+  }
+}

@@ -1,0 +1,57 @@
+[package]
+name = "archivepeak"
+version = "1.0.0"
+description = "ArchivePeak — Fast, secure, modern file archiver and compressor"
+authors = ["ArchivePeak Contributors"]
+edition = "2021"
+
+[lib]
+name = "archivepeak_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-window-state = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["sync", "rt-multi-thread", "macros"] }
+ts-rs = "10"
+
+# Archive & compression engines (Stage 3 + Stage 6)
+zip = { version = "2", default-features = false, features = ["deflate", "bzip2", "zstd", "time", "aes-crypto"] }
+sevenz-rust = { version = "0.6", features = ["aes256"] }
+unrar = "0.5"
+tar = "0.4"
+flate2 = "1"
+bzip2 = "0.5"
+xz2 = "0.1"
+zstd = { version = "0.13", features = ["zstdmt"] }
+lz4_flex = "0.11"
+rayon = "1"
+walkdir = "2"
+globset = "0.4"
+crc32fast = "1"
+blake3 = "1"
+sha2 = "0.10"
+aes-gcm = "0.10"
+argon2 = "0.5"
+rand = "0.8"
+zeroize = { version = "1", features = ["derive"] }
+filetime = "0.2"
+uuid = { version = "1", features = ["v4"] }
+tempfile = "3"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = 3
+strip = true

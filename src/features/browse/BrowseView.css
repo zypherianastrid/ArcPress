@@ -1,0 +1,26 @@
+@layer components {
+  .ap-preview-box {
+    min-height: 170px;
+    max-height: 240px;
+    border-radius: var(--radius-lg);
+    background-color: var(--bg-elevated);
+    border: 1px dashed var(--border-dashed);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    padding: 10px;
+  }
+
+  .ap-preview-code {
+    width: 100%;
+    height: 100%;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--text-primary);
+    user-select: text;
+  }
+}

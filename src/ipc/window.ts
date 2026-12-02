@@ -1,0 +1,53 @@
+import { invoke } from '@tauri-apps/api/core';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import type { AppRuntimeMeta } from '@/stores/useAppStore';
+
+function isTauriRuntime(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+export async function fetchAppMeta(): Promise<AppRuntimeMeta> {
+  if (!isTauriRuntime()) {
+    return {
+      version: '1.0.0',
+      platform: 'windows',
+      arch: 'x86_64',
+      threads: typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 8,
+    };
+  }
+  return invoke<AppRuntimeMeta>('get_app_meta');
+}
+
+export async function minimizeAppWindow(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await getCurrentWindow().minimize();
+}
+
+export async function toggleMaximizeAppWindow(): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  const win = getCurrentWindow();
+  await win.toggleMaximize();
+  return win.isMaximized();
+}
+
+export async function closeAppWindow(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await getCurrentWindow().close();
+}
+
+export async function getIsWindowMaximized(): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  return getCurrentWindow().isMaximized();
+}
+
+export async function subscribeWindowResize(onChange: (maximized: boolean) => void): Promise<() => void> {
+  if (!isTauriRuntime()) {
+    return () => {};
+  }
+  const win = getCurrentWindow();
+  const unlisten = await win.onResized(async () => {
+    const maximized = await win.isMaximized();
+    onChange(maximized);
+  });
+  return unlisten;
+}

@@ -1,0 +1,228 @@
+@layer components {
+  /* ProgressBar - matches Queue.dc.html .bar (6px) */
+  .ap-progress-track {
+    height: 6px;
+    border-radius: 3px;
+    background-color: var(--border-default);
+    overflow: hidden;
+    width: 100%;
+    position: relative;
+  }
+
+  .ap-progress-fill {
+    height: 100%;
+    width: 100%;
+    border-radius: 3px;
+    background-color: var(--accent);
+    transform-origin: left center;
+    transition: transform var(--duration-base) var(--ease-out);
+  }
+
+  .ap-progress-indeterminate {
+    position: absolute;
+    inset: 0;
+    width: 45%;
+    border-radius: 3px;
+    background-color: var(--accent);
+    animation: ap-shimmer 1.2s var(--ease-standard) infinite;
+  }
+
+  /* Badge - matches Queue.dc.html .st */
+  .ap-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+    line-height: 1.3;
+    flex: none;
+    transition: background-color var(--duration-fast) var(--ease-standard),
+      color var(--duration-fast) var(--ease-standard);
+  }
+
+  .ap-badge[data-tone='running'] {
+    color: var(--status-running-fg);
+    background-color: var(--status-running-bg);
+  }
+
+  .ap-badge[data-tone='paused'] {
+    color: var(--status-paused-fg);
+    background-color: var(--status-paused-bg);
+  }
+
+  .ap-badge[data-tone='waiting'],
+  .ap-badge[data-tone='neutral'] {
+    color: var(--status-waiting-fg);
+    background-color: var(--status-waiting-bg);
+  }
+
+  .ap-badge[data-tone='success'] {
+    color: var(--status-success-fg);
+    background-color: var(--status-success-bg);
+  }
+
+  .ap-badge[data-tone='danger'] {
+    color: var(--status-danger-fg);
+    background-color: var(--status-danger-bg);
+  }
+
+  /* Skeleton */
+  .ap-skeleton {
+    position: relative;
+    overflow: hidden;
+    background-color: var(--bg-elevated);
+    border-radius: var(--radius-md);
+  }
+
+  .ap-skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.06) 50%,
+      transparent 100%
+    );
+    animation: ap-shimmer 1.4s ease-in-out infinite;
+  }
+
+  :root[data-reduced-motion='true'] .ap-skeleton::after {
+    animation: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ap-skeleton::after {
+      animation: none;
+    }
+  }
+
+  /* EmptyState & Banner */
+  .ap-empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 10px;
+    padding: 36px 24px;
+    border: 1px dashed var(--border-dashed);
+    border-radius: var(--radius-xl);
+    background-color: var(--bg-surface);
+  }
+
+  .ap-empty-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-lg);
+    background-color: var(--bg-elevated);
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .ap-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border-default);
+    background-color: var(--bg-surface);
+    animation: ap-scale-in var(--duration-base) var(--ease-out);
+  }
+
+  .ap-banner[data-tone='info'] {
+    border-color: var(--accent);
+    background-color: var(--accent-subtle);
+  }
+
+  .ap-banner[data-tone='success'] {
+    border-color: var(--status-success-fg);
+    background-color: var(--status-success-bg);
+  }
+
+  .ap-banner[data-tone='warning'] {
+    border-color: var(--status-paused-fg);
+    background-color: var(--status-paused-bg);
+  }
+
+  .ap-banner[data-tone='danger'] {
+    border-color: var(--status-danger-fg);
+    background-color: var(--status-danger-bg);
+  }
+
+  /* Tooltip */
+  .ap-tooltip-wrapper {
+    position: relative;
+    display: inline-flex;
+  }
+
+  .ap-tooltip-bubble {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 8px);
+    transform: translateX(-50%);
+    z-index: var(--z-tooltip);
+    padding: 6px 10px;
+    border-radius: var(--radius-md);
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--border-control);
+    box-shadow: var(--shadow-overlay);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .ap-tooltip-bubble[data-placement='bottom'] {
+    bottom: auto;
+    top: calc(100% + 8px);
+  }
+
+  .ap-tooltip-bubble[data-phase='entering'] {
+    animation: ap-fade-in var(--duration-fast) var(--ease-out) forwards;
+  }
+
+  .ap-tooltip-bubble[data-phase='exiting'] {
+    animation: ap-fade-out var(--duration-fast) var(--ease-in) forwards;
+  }
+
+  /* Toast - matches Queue.dc.html bottom-right toast */
+  .ap-toast-viewport {
+    position: fixed;
+    right: 24px;
+    bottom: 40px;
+    z-index: var(--z-toast);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+    max-width: 340px;
+  }
+
+  .ap-toast-card {
+    pointer-events: auto;
+    width: 310px;
+    padding: 12px 14px;
+    border-radius: var(--radius-xl);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-control);
+    box-shadow: var(--shadow-overlay);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .ap-toast-card[data-phase='entering'] {
+    animation: ap-scale-in var(--duration-base) var(--ease-out) forwards;
+  }
+
+  .ap-toast-card[data-phase='exiting'] {
+    animation: ap-scale-out var(--duration-fast) var(--ease-in) forwards;
+  }
+}

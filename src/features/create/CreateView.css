@@ -1,0 +1,81 @@
+@layer components {
+  .ap-file-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 52px;
+    padding: 0 12px;
+    border-radius: var(--radius-md);
+    background-color: var(--bg-sunken);
+    border: 1px solid transparent;
+    flex: none;
+    animation: ap-scale-in var(--duration-fast) var(--ease-out);
+    transition: border-color var(--duration-fast) var(--ease-standard),
+      background-color var(--duration-fast) var(--ease-standard);
+  }
+
+  .ap-file-row:hover {
+    border-color: var(--border-default);
+  }
+
+  .ap-file-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-md);
+    background-color: var(--bg-elevated);
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+
+  .ap-advanced-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    border-radius: var(--radius-md);
+    background-color: var(--bg-sunken);
+    border: 1px solid var(--border-default);
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: border-color var(--duration-fast) var(--ease-standard),
+      color var(--duration-fast) var(--ease-standard);
+  }
+
+  .ap-advanced-toggle:hover {
+    color: var(--text-primary);
+    border-color: var(--border-control);
+  }
+
+  .ap-advanced-chevron {
+    transition: transform var(--duration-fast) var(--ease-out);
+  }
+
+  .ap-advanced-chevron[data-open='true'] {
+    transform: rotate(180deg);
+  }
+
+  .ap-advanced-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px;
+    border-radius: var(--radius-md);
+    background-color: var(--bg-sunken);
+    border: 1px solid var(--border-subtle);
+    animation: ap-view-enter var(--duration-fast) var(--ease-out);
+  }
+
+  .ap-action-bar {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-xl);
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex: none;
+  }
+}

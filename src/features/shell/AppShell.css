@@ -1,0 +1,162 @@
+@layer components {
+  .ap-window {
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background-color: var(--bg-app);
+    color: var(--text-primary);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    transition: background-color var(--duration-base) var(--ease-standard),
+      color var(--duration-base) var(--ease-standard),
+      border-color var(--duration-base) var(--ease-standard);
+  }
+
+  .ap-window[data-maximized='true'] {
+    border-radius: 0;
+    border-color: transparent;
+  }
+
+  .ap-main-shell {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+  }
+
+  .ap-sidebar {
+    width: var(--sidebar-width);
+    padding: 14px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    border-right: 1px solid var(--border-subtle);
+    flex: none;
+    position: relative;
+    transition: width var(--duration-base) var(--ease-standard),
+      border-color var(--duration-base) var(--ease-standard);
+  }
+
+  .ap-sidebar-nav-list {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .ap-sidebar-indicator {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: var(--nav-item-height);
+    border-radius: var(--radius-md);
+    background-color: var(--bg-elevated);
+    pointer-events: none;
+    transition: transform var(--duration-base) var(--ease-out),
+      background-color var(--duration-base) var(--ease-standard);
+  }
+
+  .ap-nav-item {
+    position: relative;
+    z-index: 1;
+    height: var(--nav-item-height);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 10px;
+    border-radius: var(--radius-md);
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: color var(--duration-fast) var(--ease-standard),
+      transform var(--duration-fast) var(--ease-out);
+  }
+
+  .ap-nav-item:hover:not([data-active='true']) {
+    color: var(--text-primary);
+  }
+
+  .ap-nav-item[data-active='true'] {
+    color: var(--text-primary);
+  }
+
+  .ap-nav-item:active {
+    transform: scale(var(--press-scale));
+  }
+
+  .ap-workspace {
+    flex: 1;
+    padding: var(--workspace-pad-y) var(--workspace-pad-x);
+    display: flex;
+    flex-direction: column;
+    gap: var(--workspace-gap);
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .ap-view-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--workspace-gap);
+    flex: 1;
+    min-height: 0;
+    animation: ap-view-enter var(--duration-base) var(--ease-out);
+  }
+
+  .ap-card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-xl);
+    padding: 18px;
+    transition: background-color var(--duration-base) var(--ease-standard),
+      border-color var(--duration-base) var(--ease-standard);
+  }
+
+  .ap-chip {
+    height: 30px;
+    padding: 0 12px;
+    border-radius: var(--radius-md);
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--border-control);
+    color: var(--text-muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: background-color var(--duration-fast) var(--ease-standard),
+      border-color var(--duration-fast) var(--ease-standard),
+      color var(--duration-fast) var(--ease-standard),
+      transform var(--duration-fast) var(--ease-out);
+  }
+
+  .ap-chip:hover {
+    color: var(--text-primary);
+    border-color: var(--accent);
+  }
+
+  .ap-chip[data-active='true'] {
+    background-color: var(--accent-subtle);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .ap-chip:active {
+    transform: scale(var(--press-scale));
+  }
+
+  .ap-statusbar {
+    height: var(--statusbar-height);
+    flex: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 14px;
+    border-top: 1px solid var(--border-subtle);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    transition: height var(--duration-base) var(--ease-standard),
+      border-color var(--duration-base) var(--ease-standard);
+  }
+}
