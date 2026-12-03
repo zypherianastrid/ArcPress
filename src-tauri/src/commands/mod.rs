@@ -2,8 +2,20 @@ pub mod archive;
 pub mod system;
 pub mod tools;
 
+use std::sync::Arc;
+
 use serde::Serialize;
+use tauri::ipc::Channel;
 use ts_rs::TS;
+
+use crate::jobs::{JobProgressEvent, ProgressSink};
+
+// [OPTIMASI-04] Single shared Tauri Channel sink builder for all async job commands
+pub(crate) fn channel_sink(channel: Channel<JobProgressEvent>) -> ProgressSink {
+    Arc::new(move |ev: JobProgressEvent| {
+        let _ = channel.send(ev);
+    })
+}
 
 /// Runtime metadata exposed to the frontend shell and status bar.
 #[derive(Debug, Clone, Serialize, TS)]

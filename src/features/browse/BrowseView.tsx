@@ -33,24 +33,34 @@ import {
   addArchiveEntries,
   deleteArchiveEntries,
   extractArchiveJob,
+  getArchiveComment,
   listArchive,
   previewArchiveEntry,
   renameArchiveEntry,
+  setArchiveComment as saveArchiveCommentIpc,
   testArchiveJob,
   type ArchiveEntryInfo,
   type EntryPreview,
 } from '@/ipc/archive';
 import { copyTextToClipboard, pickFilesDialog } from '@/ipc/dialog';
+import {
+  listLocalDirectory,
+  revealInExplorer,
+  type LocalDirEntry,
+  type LocalDirListing,
+} from '@/ipc/system';
 import { localizeError } from '@/i18n/errors';
 import { useT } from '@/i18n/strings';
 import { useAppStore } from '@/stores/useAppStore';
 import { useJobStore } from '@/stores/useJobStore';
-import { formatBytes, splitPathDirAndName } from '@/utils/format';
+import { isTauriRuntime } from '@/utils/env';
+import {
+  formatBytes,
+  isExecutableEntryName,
+  proposeExtractFolder,
+  splitPathDirAndName,
+} from '@/utils/format';
 import './BrowseView.css';
-
-function isTauriRuntime(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
 
 const DEMO_ENTRIES: ArchiveEntryInfo[] = [
   { path: 'assets/img/logo-primer.svg', name: 'logo-primer.svg', isDir: false, size: 12288, compressedSize: 4096, ratioPercent: 67, modifiedTimestamp: 1794441600, crc32: 0x3a2b1c4d, encrypted: false, method: 'Deflated' },
@@ -163,10 +173,10 @@ function buildTreeFromEntries(entries: ArchiveEntryInfo[]): TreeNodeData[] {
   return convert(rootMap);
 }
 
-function formatDateShort(unix: number | null): string {
+function formatDateShort(unix: number | null, locale: 'id' | 'en'): string {
   if (!unix) return '—';
   try {
-    return new Date(unix * 1000).toLocaleDateString('id-ID', {
+    return new Date(unix * 1000).toLocaleDateString(locale === 'en' ? 'en-US' : 'id-ID', {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
@@ -177,12 +187,18 @@ function formatDateShort(unix: number | null): string {
 }
 
 export interface BrowseViewProps {
+  active?: boolean;
   externalArchivePath?: string | null;
   onConsumeExternalArchive?: () => void;
 }
 
-export function BrowseView({ externalArchivePath, onConsumeExternalArchive }: BrowseViewProps) {
+export function BrowseView({
+  active = true,
+  externalArchivePath,
+  onConsumeExternalArchive,
+}: BrowseViewProps) {
   const locale = useAppStore((s) => s.locale);
+  const preserveZoneId = useAppStore((s) => s.preserveZoneId);
   const t = useT(locale);
   const pushToast = useToastStore((s) => s.push);
   const upsertEvent = useJobStore((s) => s.upsertEvent);
@@ -196,7 +212,15 @@ export function BrowseView({ externalArchivePath, onConsumeExternalArchive }: Br
   const [viewMode, setViewMode] = useState<'table' | 'tree'>('table');
   const [currentFolder, setCurrentFolder] = useState('');
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const [selectedPaths, setSelectedPaths] = useState<Set<string>>(() => new Set());
   const [detailOpen, setDetailOpen] = useState(true);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [archiveComment, setArchiveComment] = useState<string | null>(null);
+  const [commentDraft, setCommentDraft] = useState('');
+  const [savingComment, setSavingComment] = useState(false);
+  const [dualPane, setDualPane] = useState(false);
+  const [localListing, setLocalListing] = useState<LocalDirListing | null>(null);
+  const [localSelectedPath, setLocalSelectedPath] = useState<string | null>(null);
 
   const [preview, setPreview] = useState<EntryPreview | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
@@ -219,11 +243,56 @@ export function BrowseView({ externalArchivePath, onConsumeExternalArchive }: Br
       setCurrentFolder('');
       setErrorInfo(null);
       setPreview(null);
+      setArchiveComment(null);
+      setCommentDraft('');
       const pw = overridePassword ?? archivePassword;
 
       if (!isTauriRuntime()) {
-        setEntries(DEMO_ENTRIES);
-        setSelectedPath(DEMO_ENTRIES[1]?.path ?? DEMO_ENTRIES[0]?.path ?? null);
+        const lower = path.toLowerCase();
+        if (lower.endsWith('.asar')) {
+          const demoAsar: ArchiveEntryInfo[] = [
+            { path: 'package.json', name: 'package.json', isDir: false, size: 1420, compressedSize: 1420, ratioPercent: 0, modifiedTimestamp: null, crc32: null, encrypted: false, method: 'ASAR' },
+            { path: 'dist/main.js', name: 'main.js', isDir: false, size: 32768, compressedSize: 32768, ratioPercent: 0, modifiedTimestamp: null, crc32: null, encrypted: false, method: 'ASAR' },
+            { path: 'dist/preload.js', name: 'preload.js', isDir: false, size: 4096, compressedSize: 4096, ratioPercent: 0, modifiedTimestamp: null, crc32: null, encrypted: false, method: 'ASAR' },
+          ];
+          setEntries(demoAsar);
+          setSelectedPath(demoAsar[0]!.path);
+        } else if (lower.endsWith('.iso')) {
+          const demoIso: ArchiveEntryInfo[] = [
+            { path: 'README.TXT', name: 'README.TXT', isDir: false, size: 2048, compressedSize: 2048, ratioPercent: 0, modifiedTimestamp: null, crc32: null, encrypted: false, method: 'ISO 9660 + Joliet' },
+            { path: 'boot/grub.cfg', name: 'grub.cfg', isDir: false, size: 4096, compressedSize: 4096, ratioPercent: 0, modifiedTimestamp: null, crc32: null, encrypted: false, method: 'ISO 9660 + Joliet' },
+          ];
+          setEntries(demoIso);
+          setSelectedPath(demoIso[0]!.path);
+        } else if (lower.endsWith('.rar') || /\.r\d{2}$/.test(lower)) {
+          const demoRar: ArchiveEntryInfo[] = [
+            { path: 'release-notes.txt', name: 'release-notes.txt', isDir: false, size: 4096, compressedSize: 1620, ratioPercent: 60.4, modifiedTimestamp: 1794441600, crc32: 0x3a2b1c4d, encrypted: false, method: 'RAR5 (m3)' },
+            { path: 'assets/preview.png', name: 'preview.png', isDir: false, size: 1245184, compressedSize: 1210400, ratioPercent: 2.8, modifiedTimestamp: 1794441600, crc32: 0x8c4f1901, encrypted: false, method: 'RAR5 (m0)' },
+          ];
+          setEntries(demoRar);
+          setSelectedPath(demoRar[0]!.path);
+        } else if (lower.includes('installer')) {
+          const demoWithExe: ArchiveEntryInfo[] = [
+            {
+              path: 'setup-assistant.exe',
+              name: 'setup-assistant.exe',
+              isDir: false,
+              size: 1024 * 512,
+              compressedSize: 212 * 1024,
+              ratioPercent: 58,
+              modifiedTimestamp: 1794441600,
+              crc32: 0x4b12ef01,
+              encrypted: false,
+              method: 'Deflated',
+            },
+            ...DEMO_ENTRIES,
+          ];
+          setEntries(demoWithExe);
+          setSelectedPath(demoWithExe[0]!.path);
+        } else {
+          setEntries(DEMO_ENTRIES);
+          setSelectedPath(DEMO_ENTRIES[1]?.path ?? DEMO_ENTRIES[0]?.path ?? null);
+        }
         return;
       }
 
@@ -335,7 +404,7 @@ export function BrowseView({ externalArchivePath, onConsumeExternalArchive }: Br
       filters: [
         {
           name: 'Archives',
-          extensions: ['zip', '7z', 'rar', 'tar', 'gz', 'tgz', 'bz2', 'tbz2', 'xz', 'txz', 'zst', 'tzst', 'lz4', '001'],
+          extensions: ['zip', '7z', 'rar', 'r00', 'r01', 'tar', 'gz', 'tgz', 'bz2', 'tbz2', 'xz', 'txz', 'zst', 'tzst', 'lz4', 'asar', 'iso', '001'],
         },
       ],
     });
@@ -369,8 +438,9 @@ export function BrowseView({ externalArchivePath, onConsumeExternalArchive }: Br
     const picked = await pickFilesDialog({ multiple: true, directory: false, title: t.browse.addBtn });
     if (picked.length === 0) return;
     try {
-      await addArchiveEntries(archivePath, picked);
-      await loadArchiveEntries(archivePath);
+      // [OPTIMASI-03] Propagate archivePassword cleanly for encrypted ZIP/7z edits
+      await addArchiveEntries(archivePath, picked, archivePassword || undefined);
+      await loadArchiveEntries(archivePath, archivePassword || undefined);
       pushToast({ tone: 'success', title: 'Berhasil menambah entri ke arsip' });
     } catch (err) {
       const loc = localizeError(err, locale);
@@ -390,19 +460,71 @@ export function BrowseView({ externalArchivePath, onConsumeExternalArchive }: Br
       return;
     }
     try {
-      await testArchiveJob(archivePath, (ev) => {
-        upsertEvent(ev);
-        if (ev.status === 'completed') {
-          pushToast({
-            tone: 'success',
-            title: 'Uji integritas selesai',
-            description: `${splitPathDirAndName(archivePath).name} lolos tanpa error`,
-          });
-        } else if (ev.status === 'failed' && ev.error) {
-          const loc = localizeError(ev.error, locale);
-          pushToast({ tone: 'danger', title: loc.title, description: loc.description });
-        }
+      await testArchiveJob(
+        archivePath,
+        (ev) => {
+          upsertEvent(ev);
+          if (ev.status === 'completed') {
+            pushToast({
+              tone: 'success',
+              title: 'Uji integritas selesai',
+              description: `${splitPathDirAndName(archivePath).name} lolos tanpa error`,
+            });
+          } else if (ev.status === 'failed' && ev.error) {
+            const loc = localizeError(ev.error, locale);
+            pushToast({ tone: 'danger', title: loc.title, description: loc.description });
+          }
+        },
+        undefined,
+        archivePassword || undefined
+      );
+    } catch (err) {
+      const loc = localizeError(err, locale);
+      pushToast({ tone: 'danger', title: loc.title, description: loc.description });
+    }
+  };
+
+  const handleExtractAllDefault = async () => {
+    if (!archivePath) return;
+    const defaultDir = proposeExtractFolder(archivePath, 'archiveFolder', '');
+    if (!isTauriRuntime()) {
+      pushToast({
+        tone: 'success',
+        title: t.extract.doneTitle,
+        description: defaultDir,
       });
+      return;
+    }
+    try {
+      await extractArchiveJob(
+        {
+          archivePath,
+          outputDir: defaultDir,
+          selectedEntries: null,
+          conflictPolicy: 'rename',
+          preserveTimestamps: true,
+          limits: {
+            maxEntries: 100_000,
+            maxTotalUncompressedBytes: 16 * 1024 * 1024 * 1024,
+            maxCompressionRatio: 100,
+          },
+          password: archivePassword || null,
+          smartExtract: false,
+          eliminateDupRoot: true,
+          preserveZoneId,
+        },
+        (ev) => {
+          upsertEvent(ev);
+          if (ev.status === 'completed') {
+            const out = ev.outputPath ?? defaultDir;
+            void revealInExplorer(out);
+            pushToast({ tone: 'success', title: t.extract.doneTitle, description: out });
+          } else if (ev.status === 'failed' && ev.error) {
+            const loc = localizeError(ev.error, locale);
+            pushToast({ tone: 'danger', title: loc.title, description: loc.description });
+          }
+        }
+      );
     } catch (err) {
       const loc = localizeError(err, locale);
       pushToast({ tone: 'danger', title: loc.title, description: loc.description });
@@ -410,12 +532,19 @@ export function BrowseView({ externalArchivePath, onConsumeExternalArchive }: Br
   };
 
   const handleExtractSelected = async () => {
-    if (!archivePath || !selectedPath) return;
+    const selectedList =
+      selectedPaths.size > 0
+        ? Array.from(selectedPaths)
+        : selectedPath
+          ? [selectedPath]
+          : [];
+    if (!archivePath || selectedList.length === 0) return;
     if (!isTauriRuntime()) {
       pushToast({
         tone: 'success',
         title: 'Ekstrak terpilih selesai',
-        description: selectedPath,
+        description:
+          selectedList.length > 1 ? `${selectedList.length} item` : selectedList[0]!,
       });
       return;
     }
@@ -426,7 +555,7 @@ export function BrowseView({ externalArchivePath, onConsumeExternalArchive }: Br
         {
           archivePath,
           outputDir: picked[0],
-          selectedEntries: [selectedPath],
+          selectedEntries: selectedList,
           conflictPolicy: 'rename',
           preserveTimestamps: true,
           limits: {
@@ -435,6 +564,9 @@ export function BrowseView({ externalArchivePath, onConsumeExternalArchive }: Br
             maxCompressionRatio: 100,
           },
           password: archivePassword || null,
+          smartExtract: false,
+          eliminateDupRoot: false,
+          preserveZoneId,
         },
         (ev) => {
           upsertEvent(ev);
@@ -476,9 +608,14 @@ export function BrowseView({ externalArchivePath, onConsumeExternalArchive }: Br
     }
 
     try {
-      await renameArchiveEntry(archivePath, selectedEntry.path, nextPath);
+      await renameArchiveEntry(
+        archivePath,
+        selectedEntry.path,
+        nextPath,
+        archivePassword || undefined
+      );
       setRenameOpen(false);
-      await loadArchiveEntries(archivePath);
+      await loadArchiveEntries(archivePath, archivePassword || undefined);
       setSelectedPath(nextPath);
       pushToast({ tone: 'success', title: 'Nama diperbarui', description: nextPath });
     } catch (err) {
@@ -489,19 +626,37 @@ export function BrowseView({ externalArchivePath, onConsumeExternalArchive }: Br
   };
 
   const confirmDelete = async () => {
-    if (!selectedEntry) return;
-    const target = selectedEntry.path;
+    const deleteTargets =
+      selectedPaths.size > 0
+        ? Array.from(selectedPaths)
+        : selectedEntry
+          ? [selectedEntry.path]
+          : [];
+    if (deleteTargets.length === 0) return;
     if (!isTauriRuntime()) {
-      setEntries((prev) => prev.filter((e) => e.path !== target));
+      const delSet = new Set(deleteTargets);
+      setEntries((prev) => prev.filter((e) => !delSet.has(e.path)));
       setSelectedPath(null);
-      pushToast({ tone: 'warning', title: 'Entri dihapus', description: target });
+      setSelectedPaths(new Set());
+      pushToast({
+        tone: 'warning',
+        title: 'Entri dihapus',
+        description:
+          deleteTargets.length > 1 ? `${deleteTargets.length} item` : deleteTargets[0]!,
+      });
       return;
     }
 
     try {
-      await deleteArchiveEntries(archivePath, [target]);
-      await loadArchiveEntries(archivePath);
-      pushToast({ tone: 'warning', title: 'Entri dihapus', description: target });
+      await deleteArchiveEntries(archivePath, deleteTargets, archivePassword || undefined);
+      setSelectedPaths(new Set());
+      await loadArchiveEntries(archivePath, archivePassword || undefined);
+      pushToast({
+        tone: 'warning',
+        title: 'Entri dihapus',
+        description:
+          deleteTargets.length > 1 ? `${deleteTargets.length} item` : deleteTargets[0]!,
+      });
     } catch (err) {
       const loc = localizeError(err, locale);
       setErrorInfo(loc);
@@ -509,74 +664,226 @@ export function BrowseView({ externalArchivePath, onConsumeExternalArchive }: Br
     }
   };
 
-  // Keyboard shortcuts for BrowseView (F2, Delete, Ctrl+E)
+  const openInfoModal = useCallback(() => {
+    setInfoOpen(true);
+    if (isTauriRuntime() && archivePath) {
+      void getArchiveComment(archivePath)
+        .then((c) => {
+          setArchiveComment(c);
+          setCommentDraft(c ?? '');
+        })
+        .catch(() => {
+          setArchiveComment(null);
+          setCommentDraft('');
+        });
+    } else {
+      setCommentDraft(archiveComment ?? '');
+    }
+  }, [archivePath, archiveComment]);
+
+  // [OPTIMASI-14] Persist ZIP central-directory comment via Tauri IPC (or local preview state)
+  const handleSaveComment = async () => {
+    const nextComment = commentDraft.trim();
+    if (!isTauriRuntime()) {
+      setArchiveComment(nextComment || null);
+      pushToast({
+        tone: 'success',
+        title: locale === 'en' ? 'Archive comment saved' : 'Komentar arsip tersimpan',
+      });
+      return;
+    }
+    setSavingComment(true);
+    try {
+      await saveArchiveCommentIpc(archivePath, nextComment);
+      setArchiveComment(nextComment || null);
+      pushToast({
+        tone: 'success',
+        title: locale === 'en' ? 'Archive comment saved' : 'Komentar arsip tersimpan',
+      });
+    } catch (err) {
+      const loc = localizeError(err, locale);
+      pushToast({ tone: 'danger', title: loc.title, description: loc.description });
+    } finally {
+      setSavingComment(false);
+    }
+  };
+
+  const navigateUpFolder = useCallback(() => {
+    if (!currentFolder) return;
+    const idx = currentFolder.lastIndexOf('/');
+    setCurrentFolder(idx > 0 ? currentFolder.slice(0, idx) : '');
+  }, [currentFolder]);
+
+  // [OPTIMASI-08 + OPTIMASI-NANAZIP] Memoized keyboard shortcuts matching NanaZip File Manager:
+  // F2 Rename, F3/Space Preview, F5 Extract, F9 Toggle Detail Pane, Del Delete, Backspace Up Folder, Alt+Enter Info, Ctrl+A Select All
   useEffect(() => {
-    if (!archivePath || !selectedEntry) return;
+    if (!active || !archivePath) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (renameOpen || deleteOpen) return;
-      if (e.key === 'F2') {
+      if (renameOpen || deleteOpen || pwPromptOpen || infoOpen) return;
+      const targetEl = e.target as HTMLElement | null;
+      const isTyping = targetEl?.getAttribute('contenteditable') === 'true';
+
+      if (e.key === 'F8') {
         e.preventDefault();
-        openRenameDialog();
-      } else if (e.key === 'Delete') {
+        setDualPane((v) => !v);
+      } else if (e.key === 'F9') {
         e.preventDefault();
-        setDeleteOpen(true);
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'e') {
+        setDetailOpen((v) => !v);
+      } else if (e.altKey && e.key === 'Enter') {
+        e.preventDefault();
+        openInfoModal();
+      } else if (e.key === 'Backspace' && !isTyping) {
+        e.preventDefault();
+        navigateUpFolder();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && !isTyping) {
+        e.preventDefault();
+        setSelectedPaths(new Set(entries.map((item) => item.path)));
+      } else if (e.key === 'F2' && selectedEntry) {
+        e.preventDefault();
+        setRenameDraft(selectedEntry.path);
+        setRenameOpen(true);
+      } else if ((e.key === 'F3' || (e.key === ' ' && !isTyping)) && selectedEntry) {
+        e.preventDefault();
+        setDetailOpen(true);
+      } else if (e.key === 'F5' && selectedEntry) {
         e.preventDefault();
         void handleExtractSelected();
+      } else if (e.key === 'Delete' && selectedEntry && !isTyping) {
+        e.preventDefault();
+        setDeleteOpen(true);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'e' && selectedEntry) {
+        e.preventDefault();
+        void handleExtractSelected();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !isTyping) {
+        e.preventDefault();
+        openInfoModal();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  });
+  }, [
+    active,
+    archivePath,
+    renameOpen,
+    deleteOpen,
+    pwPromptOpen,
+    infoOpen,
+    selectedEntry,
+    entries,
+    openInfoModal,
+    navigateUpFolder,
+  ]);
 
-  const columns: DataTableColumn<ArchiveEntryInfo>[] = [
-    {
-      key: 'name',
-      header: 'Nama',
-      sortable: true,
-      sortValue: (r) => r.name,
-      render: (r) => (
-        <Stack direction="row" align="center" gap="10px">
-          <Icon
-            name={r.isDir ? 'folder' : 'file'}
-            size={16}
-            style={{ color: r.isDir ? 'var(--accent)' : 'var(--text-muted)' }}
-          />
-          <Text truncate>{r.name}</Text>
-        </Stack>
-      ),
-    },
-    {
-      key: 'size',
-      header: 'Ukuran',
-      width: 90,
-      sortable: true,
-      sortValue: (r) => r.size,
-      render: (r) => <Text tone="muted">{formatBytes(r.size, locale)}</Text>,
-    },
-    {
-      key: 'compressed',
-      header: 'Terkompresi',
-      width: 100,
-      sortable: true,
-      sortValue: (r) => r.compressedSize,
-      render: (r) => <Text tone="muted">{formatBytes(r.compressedSize, locale)}</Text>,
-    },
-    {
-      key: 'ratio',
-      header: 'Rasio',
-      width: 80,
-      sortable: true,
-      sortValue: (r) => r.ratioPercent,
-      render: (r) => <Text tone="muted">{Math.round(r.ratioPercent)}%</Text>,
-    },
-    {
-      key: 'modified',
-      header: 'Diubah',
-      width: 110,
-      render: (r) => <Text tone="muted">{formatDateShort(r.modifiedTimestamp)}</Text>,
-    },
-  ];
+  // [OPTIMASI-19] Load local directory contents when Dual-Pane OS <-> Archive mode opens
+  const loadLocalDir = useCallback(async (dirPath?: string) => {
+    try {
+      const listing = await listLocalDirectory(dirPath);
+      setLocalListing(listing);
+      const firstFile = listing.entries.find((e) => !e.isDir) ?? listing.entries[0];
+      setLocalSelectedPath(firstFile?.path ?? null);
+    } catch (err) {
+      const loc = localizeError(err, locale);
+      pushToast({ tone: 'danger', title: loc.title, description: loc.description });
+    }
+  }, [locale, pushToast]);
+
+  useEffect(() => {
+    if (dualPane && !localListing) {
+      void loadLocalDir();
+    }
+  }, [dualPane, localListing, loadLocalDir]);
+
+  const handleDualAddToArchive = async () => {
+    const selectedLocal = localListing?.entries.find((e) => e.path === localSelectedPath);
+    if (!archivePath || !selectedLocal) return;
+    if (!isTauriRuntime()) {
+      const newEntry: ArchiveEntryInfo = {
+        path: selectedLocal.name,
+        name: selectedLocal.name,
+        isDir: selectedLocal.isDir,
+        size: selectedLocal.sizeBytes,
+        compressedSize: Math.max(256, Math.round(selectedLocal.sizeBytes * 0.5)),
+        ratioPercent: 50,
+        modifiedTimestamp: Math.floor(Date.now() / 1000),
+        crc32: 0x11223344,
+        encrypted: false,
+        method: 'Deflated',
+      };
+      setEntries((prev) => [...prev.filter((e) => e.path !== newEntry.path), newEntry]);
+      setSelectedPath(newEntry.path);
+      pushToast({
+        tone: 'success',
+        title: locale === 'en' ? 'Added from local pane' : 'Ditambahkan dari panel OS',
+        description: selectedLocal.name,
+      });
+      return;
+    }
+    try {
+      await addArchiveEntries(archivePath, [selectedLocal.path], archivePassword || undefined);
+      await loadArchiveEntries(archivePath, archivePassword || undefined);
+      pushToast({
+        tone: 'success',
+        title: locale === 'en' ? 'Added from local pane' : 'Ditambahkan dari panel OS',
+        description: selectedLocal.name,
+      });
+    } catch (err) {
+      const loc = localizeError(err, locale);
+      pushToast({ tone: 'danger', title: loc.title, description: loc.description });
+    }
+  };
+
+  // [OPTIMASI-08] Memoize DataTable column definitions so column references stay stable
+  const columns: DataTableColumn<ArchiveEntryInfo>[] = useMemo(
+    () => [
+      {
+        key: 'name',
+        header: locale === 'en' ? 'Name' : 'Nama',
+        sortable: true,
+        sortValue: (r) => r.name,
+        render: (r) => (
+          <Stack direction="row" align="center" gap="10px">
+            <Icon
+              name={r.isDir ? 'folder' : 'file'}
+              size={16}
+              style={{ color: r.isDir ? 'var(--accent)' : 'var(--text-muted)' }}
+            />
+            <Text truncate>{r.name}</Text>
+          </Stack>
+        ),
+      },
+      {
+        key: 'size',
+        header: locale === 'en' ? 'Size' : 'Ukuran',
+        width: 90,
+        sortable: true,
+        sortValue: (r) => r.size,
+        render: (r) => <Text tone="muted">{formatBytes(r.size, locale)}</Text>,
+      },
+      {
+        key: 'compressed',
+        header: locale === 'en' ? 'Compressed' : 'Terkompresi',
+        width: 100,
+        sortable: true,
+        sortValue: (r) => r.compressedSize,
+        render: (r) => <Text tone="muted">{formatBytes(r.compressedSize, locale)}</Text>,
+      },
+      {
+        key: 'ratio',
+        header: locale === 'en' ? 'Ratio' : 'Rasio',
+        width: 80,
+        sortable: true,
+        sortValue: (r) => r.ratioPercent,
+        render: (r) => <Text tone="muted">{Math.round(r.ratioPercent)}%</Text>,
+      },
+      {
+        key: 'modified',
+        header: locale === 'en' ? 'Modified' : 'Diubah',
+        width: 110,
+        render: (r) => <Text tone="muted">{formatDateShort(r.modifiedTimestamp, locale)}</Text>,
+      },
+    ],
+    [locale]
+  );
 
   const lowerArch = archivePath.toLowerCase();
   const isEditable =
@@ -649,15 +956,39 @@ export function BrowseView({ externalArchivePath, onConsumeExternalArchive }: Br
               </Button>
               <Button
                 variant="primary"
-                disabled={!selectedPath}
+                onClick={() => void handleExtractAllDefault()}
+                data-testid="browse-extract-all-btn"
+              >
+                {locale === 'en' ? 'Extract All' : 'Ekstrak Semua'}
+              </Button>
+              <Button
+                disabled={!selectedPath && selectedPaths.size === 0}
                 onClick={() => void handleExtractSelected()}
                 data-testid="browse-extract-selected-btn"
               >
                 {t.browse.extractSelectedBtn}
               </Button>
+              <Button
+                size="sm"
+                variant={dualPane ? 'primary' : 'ghost'}
+                onClick={() => setDualPane((v) => !v)}
+                shortcut="F8"
+                data-testid="browse-dual-pane-toggle"
+              >
+                {locale === 'en' ? 'Dual Pane' : 'Dual-Pane'}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={openInfoModal}
+                shortcut="Alt+Enter"
+                data-testid="browse-info-btn"
+              >
+                Info
+              </Button>
               <IconButton
                 icon="more"
-                label={detailOpen ? 'Tutup panel detail' : 'Buka panel detail'}
+                label={detailOpen ? 'Tutup panel detail (F9)' : 'Buka panel detail (F9)'}
                 onClick={() => setDetailOpen((v) => !v)}
                 data-testid="browse-toggle-detail"
               />
@@ -670,6 +1001,15 @@ export function BrowseView({ externalArchivePath, onConsumeExternalArchive }: Br
               title={errorInfo.title}
               description={`${errorInfo.description} ${errorInfo.suggestion}`}
               onDismiss={() => setErrorInfo(null)}
+            />
+          ) : null}
+
+          {entries.some((e) => !e.isDir && isExecutableEntryName(e.path)) ? (
+            <Banner
+              tone="warning"
+              title={t.extract.executableWarningTitle}
+              description={t.extract.executableWarningDesc}
+              data-testid="browse-executable-warning"
             />
           ) : null}
 
@@ -714,42 +1054,126 @@ export function BrowseView({ externalArchivePath, onConsumeExternalArchive }: Br
               maxSecondarySize={420}
               secondaryOpen={detailOpen}
               primary={
-                loadingList ? (
-                  <Box className="ap-card" style={{ padding: '16px', flex: 1 }}>
-                    <Stack gap="12px">
-                      <Skeleton height="24px" width="40%" />
-                      <Skeleton height="36px" />
-                      <Skeleton height="36px" />
-                      <Skeleton height="36px" />
-                    </Stack>
-                  </Box>
-                ) : viewMode === 'table' ? (
-                  <DataTable
-                    columns={columns}
-                    rows={filteredEntries}
-                    getRowKey={(r) => r.path}
-                    selectedKey={selectedPath}
-                    onSelectRow={(r) => setSelectedPath(r.path)}
-                    onRowContextMenu={(r, x, y) => {
-                      setSelectedPath(r.path);
-                      setCtxMenu({ open: true, x, y });
-                    }}
-                    height={460}
-                    data-testid="browse-table"
-                  />
-                ) : (
-                  <Box className="ap-card" style={{ padding: '12px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-                    <ScrollArea style={{ flex: 1 }}>
-                      <TreeView
-                        nodes={treeNodes}
-                        selectedId={selectedPath}
-                        onSelect={(node) => setSelectedPath(node.id)}
-                        defaultExpandedIds={['assets', 'assets/img', 'docs']}
-                        data-testid="browse-tree"
+                <Stack direction="row" gap="12px" style={{ flex: 1, minHeight: 0, height: '100%' }}>
+                  {dualPane ? (
+                    <Box
+                      className="ap-card"
+                      data-testid="browse-local-pane"
+                      style={{
+                        flex: 1,
+                        minWidth: 0,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '8px',
+                        padding: '12px',
+                      }}
+                    >
+                      <Stack direction="row" align="center" justify="space-between" gap="8px">
+                        <Text variant="caption" tone="muted" truncate style={{ flex: 1 }}>
+                          OS: {localListing?.currentDir ?? '…'}
+                        </Text>
+                        <Stack direction="row" gap="6px">
+                          {localListing?.parentDir ? (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => void loadLocalDir(localListing.parentDir!)}
+                            >
+                              ↑
+                            </Button>
+                          ) : null}
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={!isEditable || !localSelectedPath}
+                            onClick={() => void handleDualAddToArchive()}
+                            data-testid="browse-dual-add-btn"
+                          >
+                            {locale === 'en' ? '→ Add' : '→ Arsip'}
+                          </Button>
+                        </Stack>
+                      </Stack>
+                      <DataTable<LocalDirEntry>
+                        columns={[
+                          {
+                            key: 'name',
+                            header: locale === 'en' ? 'Local File' : 'Berkas OS',
+                            sortable: true,
+                            sortValue: (r) => r.name,
+                            render: (r) => (
+                              <Stack direction="row" align="center" gap="8px">
+                                <Icon
+                                  name={r.isDir ? 'folder' : 'file'}
+                                  size={15}
+                                  style={{ color: r.isDir ? 'var(--accent)' : 'var(--text-muted)' }}
+                                />
+                                <Text truncate>{r.name}</Text>
+                              </Stack>
+                            ),
+                          },
+                          {
+                            key: 'size',
+                            header: locale === 'en' ? 'Size' : 'Ukuran',
+                            width: 85,
+                            render: (r) => (
+                              <Text tone="muted">{r.isDir ? 'Folder' : formatBytes(r.sizeBytes, locale)}</Text>
+                            ),
+                          },
+                        ]}
+                        rows={localListing?.entries ?? []}
+                        getRowKey={(r) => r.path}
+                        selectedKey={localSelectedPath}
+                        onSelectRow={(r) => {
+                          if (r.isDir) {
+                            void loadLocalDir(r.path);
+                          } else {
+                            setLocalSelectedPath(r.path);
+                          }
+                        }}
+                        height={410}
+                        data-testid="browse-local-table"
                       />
-                    </ScrollArea>
+                    </Box>
+                  ) : null}
+                  <Box style={{ flex: 1.2, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+                    {loadingList ? (
+                      <Box className="ap-card" style={{ padding: '16px', flex: 1 }}>
+                        <Stack gap="12px">
+                          <Skeleton height="24px" width="40%" />
+                          <Skeleton height="36px" />
+                          <Skeleton height="36px" />
+                          <Skeleton height="36px" />
+                        </Stack>
+                      </Box>
+                    ) : viewMode === 'table' ? (
+                      <DataTable
+                        columns={columns}
+                        rows={filteredEntries}
+                        getRowKey={(r) => r.path}
+                        selectedKey={selectedPath}
+                        onSelectRow={(r) => setSelectedPath(r.path)}
+                        onRowContextMenu={(r, x, y) => {
+                          setSelectedPath(r.path);
+                          setCtxMenu({ open: true, x, y });
+                        }}
+                        height={460}
+                        data-testid="browse-table"
+                      />
+                    ) : (
+                      <Box className="ap-card" style={{ padding: '12px', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+                        <ScrollArea style={{ flex: 1 }}>
+                          <TreeView
+                            nodes={treeNodes}
+                            selectedId={selectedPath}
+                            onSelect={(node) => setSelectedPath(node.id)}
+                            defaultExpandedIds={['assets', 'assets/img', 'docs']}
+                            data-testid="browse-tree"
+                          />
+                        </ScrollArea>
+                      </Box>
+                    )}
                   </Box>
-                )
+                </Stack>
               }
               secondary={
                 <Box
@@ -795,9 +1219,14 @@ export function BrowseView({ externalArchivePath, onConsumeExternalArchive }: Br
 
                   {selectedEntry ? (
                     <Stack gap="12px">
-                      <Text weight="semibold" truncate>
-                        {selectedEntry.name}
-                      </Text>
+                      <Stack direction="row" align="center" gap="8px">
+                        <Text weight="semibold" truncate style={{ flex: 1 }}>
+                          {selectedEntry.name}
+                        </Text>
+                        {!selectedEntry.isDir && isExecutableEntryName(selectedEntry.path) ? (
+                          <Badge tone="danger">{t.extract.executableBadge}</Badge>
+                        ) : null}
+                      </Stack>
                       <Stack direction="row" justify="space-between">
                         <Text tone="muted">{t.browse.metaOriginal}</Text>
                         <Text>{formatBytes(selectedEntry.size, locale)}</Text>
@@ -950,6 +1379,81 @@ export function BrowseView({ externalArchivePath, onConsumeExternalArchive }: Br
           error={pwPromptError}
           showStrengthMeter={false}
         />
+      </Modal>
+
+      {/* [OPTIMASI-NANAZIP] Archive Info / Properties Dialog (Alt+Enter parity with NanaZip InformationPage) */}
+      <Modal
+        open={infoOpen}
+        onClose={() => setInfoOpen(false)}
+        title={locale === 'en' ? 'Archive Properties & Comment' : 'Properti & Komentar Arsip'}
+        data-testid="browse-info-modal"
+        footer={
+          <Button variant="primary" onClick={() => setInfoOpen(false)}>
+            OK
+          </Button>
+        }
+      >
+        <Stack gap="10px">
+          <Stack direction="row" justify="space-between">
+            <Text tone="muted">{locale === 'en' ? 'Archive' : 'Arsip'}</Text>
+            <Text truncate style={{ maxWidth: '300px' }}>
+              {splitPathDirAndName(archivePath).name}
+            </Text>
+          </Stack>
+          <Stack direction="row" justify="space-between">
+            <Text tone="muted">{locale === 'en' ? 'Total entries' : 'Jumlah entri'}</Text>
+            <Text>
+              {entries.length} ({selectedPaths.size > 0 ? `${selectedPaths.size} ${locale === 'en' ? 'selected' : 'terpilih'}` : '1 ' + (locale === 'en' ? 'focused' : 'aktif')})
+            </Text>
+          </Stack>
+          <Stack direction="row" justify="space-between">
+            <Text tone="muted">{locale === 'en' ? 'Uncompressed' : 'Ukuran asli'}</Text>
+            <Text>{formatBytes(totals.orig, locale)}</Text>
+          </Stack>
+          <Stack direction="row" justify="space-between">
+            <Text tone="muted">{locale === 'en' ? 'Compressed' : 'Terkompresi'}</Text>
+            <Text>{formatBytes(totals.comp, locale)}</Text>
+          </Stack>
+          {archivePath.toLowerCase().endsWith('.zip') ? (
+            <Stack gap="6px">
+              <TextField
+                label={locale === 'en' ? 'ZIP Comment (Ctrl+Z)' : 'Komentar ZIP (Ctrl+Z)'}
+                value={commentDraft}
+                onChange={setCommentDraft}
+                placeholder={locale === 'en' ? 'Write archive comment…' : 'Tulis komentar arsip…'}
+                data-testid="browse-comment-input"
+              />
+              <Stack direction="row" justify="space-between" align="center">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={savingComment}
+                  onClick={() => void handleSaveComment()}
+                  data-testid="browse-comment-save"
+                >
+                  {locale === 'en' ? 'Save Comment' : 'Simpan Komentar'}
+                </Button>
+                {archiveComment ? (
+                  <Badge tone="success">
+                    {locale === 'en' ? 'Saved' : 'Tersimpan'}
+                  </Badge>
+                ) : null}
+              </Stack>
+            </Stack>
+          ) : null}
+          {archiveComment ? (
+            <Stack gap="4px">
+              <Text tone="muted">{locale === 'en' ? 'Comment' : 'Komentar'}</Text>
+              <Box
+                className="ap-preview-code"
+                style={{ maxHeight: '120px' }}
+                data-testid="browse-comment-display"
+              >
+                {archiveComment}
+              </Box>
+            </Stack>
+          ) : null}
+        </Stack>
       </Modal>
     </Stack>
   );

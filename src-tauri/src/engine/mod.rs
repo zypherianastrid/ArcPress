@@ -1,4 +1,8 @@
+pub mod asar_engine;
+pub mod gpu;
 pub mod io_helpers;
+pub mod iso_engine;
+pub mod perf;
 pub mod rar_engine;
 pub mod sevenz_engine;
 pub mod single_engine;
@@ -35,6 +39,8 @@ pub enum ArchiveFormatKind {
     Xz,
     Zst,
     Lz4,
+    Asar,
+    Iso,
 }
 
 impl ArchiveFormatKind {
@@ -55,11 +61,11 @@ impl ArchiveFormatKind {
             Ok(Self::TarXz)
         } else if lower.ends_with(".tar.zst") || lower.ends_with(".tzst") {
             Ok(Self::TarZst)
-        } else if lower.ends_with(".7z") {
+        } else if lower.ends_with(".7z") || lower.ends_with(".7zip") {
             Ok(Self::SevenZ)
         } else if lower.ends_with(".zip") {
             Ok(Self::Zip)
-        } else if lower.ends_with(".rar") {
+        } else if lower.ends_with(".rar") || is_legacy_rar_volume_ext(&lower) {
             Ok(Self::Rar)
         } else if lower.ends_with(".tar") {
             Ok(Self::Tar)
@@ -73,6 +79,10 @@ impl ArchiveFormatKind {
             Ok(Self::Zst)
         } else if lower.ends_with(".lz4") {
             Ok(Self::Lz4)
+        } else if lower.ends_with(".asar") {
+            Ok(Self::Asar)
+        } else if lower.ends_with(".iso") {
+            Ok(Self::Iso)
         } else {
             Err(ArchiveError::UnsupportedFormat(lower))
         }
@@ -93,6 +103,8 @@ impl ArchiveFormatKind {
             Self::Xz => "xz",
             Self::Zst => "zst",
             Self::Lz4 => "lz4",
+            Self::Asar => "asar",
+            Self::Iso => "iso",
         }
     }
 }
@@ -161,6 +173,34 @@ pub struct ExtractArchiveOptions {
     pub preserve_timestamps: bool,
     pub limits: SecurityLimits,
     pub password: Option<String>,
+    // [OPTIMASI-NANAZIP] Smart Extract (-sps), Eliminate Dup Root Folder, Mark-of-the-Web Zone.Identifier propagation
+    #[serde(default)]
+    pub smart_extract: bool,
+    #[serde(default)]
+    pub eliminate_dup_root: bool,
+    #[serde(default = "default_true")]
+    pub preserve_zone_id: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl Default for ExtractArchiveOptions {
+    fn default() -> Self {
+        Self {
+            archive_path: String::new(),
+            output_dir: String::new(),
+            selected_entries: None,
+            conflict_policy: ConflictPolicy::Rename,
+            preserve_timestamps: true,
+            limits: SecurityLimits::default(),
+            password: None,
+            smart_extract: false,
+            eliminate_dup_root: false,
+            preserve_zone_id: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -324,6 +364,8 @@ pub fn engine_for_format(kind: ArchiveFormatKind) -> Box<dyn ArchiveFormat> {
         | ArchiveFormatKind::Xz
         | ArchiveFormatKind::Zst
         | ArchiveFormatKind::Lz4 => Box::new(single_engine::SingleStreamEngine::new(kind)),
+        ArchiveFormatKind::Asar => Box::new(asar_engine::AsarEngine),
+        ArchiveFormatKind::Iso => Box::new(iso_engine::IsoEngine),
     }
 }
 
@@ -356,11 +398,16 @@ pub fn estimate_archive_size(
         });
     }
 
-    if matches!(format, ArchiveFormatKind::Tar) || level == 0 {
+    if matches!(format, ArchiveFormatKind::Tar | ArchiveFormatKind::Iso) || level == 0 {
+        let extra = if matches!(format, ArchiveFormatKind::Iso) {
+            64 * 1024
+        } else {
+            0
+        };
         return Ok(EstimateResult {
             file_count,
             input_bytes: total_input,
-            estimated_output_bytes: total_input,
+            estimated_output_bytes: total_input.saturating_add(extra),
             estimated_savings_percent: 0.0,
         });
     }
@@ -369,13 +416,15 @@ pub fn estimate_archive_size(
     use rayon::prelude::*;
     let sample_cap = 512 * 1024usize;
     let per_file_cap = (sample_cap / file_items.len().max(1)).clamp(4096, 65536);
+    // [OPTIMASI-07] Buffered file read during size sampling
     let chunks: Vec<Vec<u8>> = file_items
         .par_iter()
         .take(32)
         .filter_map(|item| {
-            let mut f = std::fs::File::open(&item.abs_path).ok()?;
+            let f = std::fs::File::open(&item.abs_path).ok()?;
+            let mut reader = std::io::BufReader::new(f);
             let mut local = Vec::with_capacity(per_file_cap);
-            let _ = std::io::Read::by_ref(&mut f)
+            let _ = std::io::Read::by_ref(&mut reader)
                 .take(per_file_cap as u64)
                 .read_to_end(&mut local);
             Some(local)
@@ -438,6 +487,53 @@ pub(crate) fn matches_selected(selected: &Option<Vec<String>>, entry_path: &str)
     })
 }
 
+pub(crate) fn is_legacy_rar_volume_ext(lower_name: &str) -> bool {
+    if let Some(dot) = lower_name.rfind('.') {
+        let ext = &lower_name[dot + 1..];
+        let b = ext.as_bytes();
+        return b.len() == 3 && b[0] == b'r' && b[1].is_ascii_digit() && b[2].is_ascii_digit();
+    }
+    false
+}
+
+pub(crate) fn strip_rar_part_suffix(stem: &str) -> &str {
+    let lower = stem.to_ascii_lowercase();
+    if let Some(idx) = lower.rfind(".part") {
+        let digits = &lower[idx + 5..];
+        if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) && idx > 0 {
+            return &stem[..idx];
+        }
+    }
+    stem
+}
+
+pub(crate) fn ymdhms_to_unix(y: i64, m: i64, d: i64, hh: i64, mm: i64, ss: i64) -> Option<i64> {
+    if !(1980..=2107).contains(&y) || !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
+    }
+    let y_adj = y - if m <= 2 { 1 } else { 0 };
+    let era = if y_adj >= 0 { y_adj } else { y_adj - 399 } / 400;
+    let yoe = y_adj - era * 400;
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146097 + doe - 719468;
+    Some(days * 86_400 + hh.clamp(0, 23) * 3_600 + mm.clamp(0, 59) * 60 + ss.clamp(0, 59))
+}
+
+/// Converts packed 32-bit MS-DOS datetime (used by RAR/ZIP) to Unix timestamp seconds.
+pub(crate) fn dos_packed_datetime_to_unix(dos: u32) -> Option<i64> {
+    if dos == 0 {
+        return None;
+    }
+    let sec = ((dos & 0x1F) * 2) as i64;
+    let min = ((dos >> 5) & 0x3F) as i64;
+    let hour = ((dos >> 11) & 0x1F) as i64;
+    let day = ((dos >> 16) & 0x1F) as i64;
+    let month = ((dos >> 21) & 0x0F) as i64;
+    let year = (((dos >> 25) & 0x7F) + 1980) as i64;
+    ymdhms_to_unix(year, month, day, hour, min, sec)
+}
+
 pub(crate) fn apply_mtime(path: &Path, unix_secs: Option<i64>) {
     if let Some(secs) = unix_secs {
         if secs >= 0 {
@@ -455,12 +551,123 @@ pub(crate) fn remove_sources_if_requested(sources: &[String], delete_after: bool
     }
     for s in sources {
         let p = PathBuf::from(s);
-        if p.is_dir() {
+        // [OPTIMASI-01] Check symlink_metadata so we never recursively delete through a symlink
+        let Ok(meta) = std::fs::symlink_metadata(&p) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        if meta.is_dir() {
             let _ = std::fs::remove_dir_all(&p);
-        } else if p.is_file() {
+        } else if meta.is_file() {
             let _ = std::fs::remove_file(&p);
         }
     }
+}
+
+/// [OPTIMASI-07] Shared image extension check across all archive engines.
+pub(crate) fn is_image_extension(lower_path: &str) -> bool {
+    [".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".bmp"]
+        .iter()
+        .any(|ext| lower_path.ends_with(ext))
+}
+
+/// [OPTIMASI-NANAZIP] Reads NTFS :Zone.Identifier ADS (Mark-of-the-Web) from an archive on Windows.
+#[cfg(target_os = "windows")]
+pub(crate) fn read_archive_zone_id(archive_path: &Path) -> Option<Vec<u8>> {
+    let ads_path = format!("{}:Zone.Identifier", archive_path.to_string_lossy());
+    std::fs::read(ads_path).ok().filter(|v| !v.is_empty())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn read_archive_zone_id(_archive_path: &Path) -> Option<Vec<u8>> {
+    None
+}
+
+/// [OPTIMASI-NANAZIP] Propagates NTFS :Zone.Identifier ADS onto extracted files for MoTW safety.
+#[cfg(target_os = "windows")]
+pub(crate) fn apply_zone_identifier(target: &Path, zone_bytes: Option<&[u8]>) {
+    let Some(data) = zone_bytes else {
+        return;
+    };
+    let ads_path = format!("{}:Zone.Identifier", target.to_string_lossy());
+    let _ = std::fs::write(ads_path, data);
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn apply_zone_identifier(_target: &Path, _zone_bytes: Option<&[u8]>) {}
+
+/// [OPTIMASI-NANAZIP] Implements NanaZip Smart Extraction (-sps) & Eliminate Duplicate Root Folder (ElimDup).
+/// Returns `(effective_output_dir, optional_prefix_to_strip)`.
+pub(crate) fn resolve_smart_extract_root(
+    archive_path: &Path,
+    base_dest: &Path,
+    entry_paths: &[String],
+    smart_extract: bool,
+    eliminate_dup_root: bool,
+) -> (PathBuf, Option<String>) {
+    let mut top_roots = std::collections::HashSet::<String>::new();
+    let mut single_root_is_dir = false;
+
+    for raw in entry_paths {
+        let trimmed = raw.trim_start_matches(['/', '\\']).trim_end_matches(['/', '\\']);
+        if trimmed.is_empty() {
+            continue;
+        }
+        let first = trimmed.split(['/', '\\']).next().unwrap_or("");
+        if !first.is_empty() {
+            if top_roots.is_empty() {
+                single_root_is_dir = raw.ends_with('/') || raw.contains('/');
+            }
+            top_roots.insert(first.to_string());
+        }
+    }
+
+    let mut effective_dest = base_dest.to_path_buf();
+    if smart_extract && top_roots.len() > 1 {
+        let stripped = split_volume::strip_split_suffix(archive_path);
+        let stem = stripped
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(|name| {
+                let lower = name.to_lowercase();
+                for ext in [".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst"] {
+                    if lower.ends_with(ext) {
+                        return name[..name.len() - ext.len()].to_string();
+                    }
+                }
+                if lower.ends_with(".rar") {
+                    let s = &name[..name.len() - 4];
+                    return strip_rar_part_suffix(s).to_string();
+                }
+                Path::new(name)
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("extracted")
+                    .to_string()
+            })
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "extracted".to_string());
+        effective_dest = base_dest.join(stem);
+    }
+
+    let strip_prefix = if eliminate_dup_root && top_roots.len() == 1 && single_root_is_dir {
+        let only_root = top_roots.into_iter().next().unwrap_or_default();
+        let dest_name = effective_dest
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("");
+        if !only_root.is_empty() && dest_name.eq_ignore_ascii_case(&only_root) {
+            Some(format!("{only_root}/"))
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    (effective_dest, strip_prefix)
 }
 
 pub(crate) const PREVIEW_TEXT_LIMIT: usize = 512 * 1024;
@@ -557,5 +764,58 @@ pub(crate) fn build_entry_preview(
         text_content: None,
         base64_data: None,
         truncated,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn smart_extract_and_elim_dup_root_behave_like_nanazip() {
+        let base = Path::new("D:\\Downloads");
+        let arch = Path::new("D:\\Downloads\\bundle.zip");
+
+        // Multi-root archive in smart extract -> creates bundle subfolder
+        let (dest_multi, strip_multi) = resolve_smart_extract_root(
+            arch,
+            base,
+            &["a.txt".into(), "b.txt".into()],
+            true,
+            true,
+        );
+        assert_eq!(dest_multi, PathBuf::from("D:\\Downloads\\bundle"));
+        assert!(strip_multi.is_none());
+
+        // Single-root archive extracted into matching named folder with elim_dup_root -> strips duplicate root
+        let same_base = Path::new("D:\\Downloads\\bundle");
+        let (dest_dup, strip_dup) = resolve_smart_extract_root(
+            arch,
+            same_base,
+            &["bundle/readme.md".into(), "bundle/src/app.rs".into()],
+            false,
+            true,
+        );
+        assert_eq!(dest_dup, same_base);
+        assert_eq!(strip_dup.as_deref(), Some("bundle/"));
+
+        // Multi-volume RAR `.part1.rar` strips `.part1` cleanly for smart extract folder
+        let (dest_rar, _) = resolve_smart_extract_root(
+            Path::new("D:\\Downloads\\installer.part01.rar"),
+            base,
+            &["a.bin".into(), "b.bin".into()],
+            true,
+            true,
+        );
+        assert_eq!(dest_rar, PathBuf::from("D:\\Downloads\\installer"));
+
+        assert_eq!(
+            ArchiveFormatKind::from_path(Path::new("backup.r00")).unwrap(),
+            ArchiveFormatKind::Rar
+        );
+        assert_eq!(
+            ArchiveFormatKind::from_path(Path::new("distro.iso")).unwrap(),
+            ArchiveFormatKind::Iso
+        );
     }
 }

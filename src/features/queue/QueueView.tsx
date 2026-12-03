@@ -15,38 +15,38 @@ import {
   useToastStore,
 } from '@/ui';
 import { cancelJob, pauseJob, resumeJob, setMaxConcurrency } from '@/ipc/archive';
+import { localizeError } from '@/i18n/errors';
+import { useT } from '@/i18n/strings';
 import { useAppStore } from '@/stores/useAppStore';
 import { useJobStore, type ActiveJobRecord } from '@/stores/useJobStore';
+import { isTauriRuntime } from '@/utils/env';
 import { formatEta, formatSpeed } from '@/utils/format';
 
 type QueueFilter = 'all' | 'active' | 'done';
 
-function isTauriRuntime(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
-
-function statusBadgeFor(status: ActiveJobRecord['status']): {
+function statusBadgeFor(status: ActiveJobRecord['status'], locale: 'id' | 'en'): {
   tone: 'running' | 'paused' | 'waiting' | 'success' | 'danger';
   label: string;
 } {
   switch (status) {
     case 'running':
-      return { tone: 'running', label: 'Berjalan' };
+      return { tone: 'running', label: locale === 'en' ? 'Running' : 'Berjalan' };
     case 'paused':
-      return { tone: 'paused', label: 'Dijeda' };
+      return { tone: 'paused', label: locale === 'en' ? 'Paused' : 'Dijeda' };
     case 'queued':
-      return { tone: 'waiting', label: 'Menunggu' };
+      return { tone: 'waiting', label: locale === 'en' ? 'Queued' : 'Menunggu' };
     case 'completed':
-      return { tone: 'success', label: 'Selesai' };
+      return { tone: 'success', label: locale === 'en' ? 'Completed' : 'Selesai' };
     case 'failed':
-      return { tone: 'danger', label: 'Gagal' };
+      return { tone: 'danger', label: locale === 'en' ? 'Failed' : 'Gagal' };
     case 'cancelled':
-      return { tone: 'waiting', label: 'Dibatalkan' };
+      return { tone: 'waiting', label: locale === 'en' ? 'Cancelled' : 'Dibatalkan' };
   }
 }
 
 export function QueueView() {
   const locale = useAppStore((s) => s.locale);
+  const t = useT(locale);
   const setActiveNav = useAppStore((s) => s.setActiveNav);
   const pushToast = useToastStore((s) => s.push);
 
@@ -107,22 +107,36 @@ export function QueueView() {
   };
 
   const handlePauseResume = async (job: ActiveJobRecord) => {
-    if (job.status === 'paused') {
-      setJobStatusLocal(job.jobId, 'running');
-      if (isTauriRuntime()) await resumeJob(job.jobId);
-    } else if (job.status === 'running') {
-      setJobStatusLocal(job.jobId, 'paused');
-      if (isTauriRuntime()) await pauseJob(job.jobId);
+    try {
+      if (job.status === 'paused') {
+        setJobStatusLocal(job.jobId, 'running');
+        if (isTauriRuntime()) await resumeJob(job.jobId);
+      } else if (job.status === 'running') {
+        setJobStatusLocal(job.jobId, 'paused');
+        if (isTauriRuntime()) await pauseJob(job.jobId);
+      }
+    } catch (err) {
+      const loc = localizeError(err, locale);
+      pushToast({ tone: 'danger', title: loc.title, description: loc.description });
     }
   };
 
   const handleCancelOrRemove = async (job: ActiveJobRecord) => {
-    if (job.status === 'running' || job.status === 'paused' || job.status === 'queued') {
-      setJobStatusLocal(job.jobId, 'cancelled');
-      if (isTauriRuntime()) await cancelJob(job.jobId);
-      pushToast({ tone: 'warning', title: 'Pekerjaan dibatalkan', description: job.title });
-    } else {
-      removeJob(job.jobId);
+    try {
+      if (job.status === 'running' || job.status === 'paused' || job.status === 'queued') {
+        setJobStatusLocal(job.jobId, 'cancelled');
+        if (isTauriRuntime()) await cancelJob(job.jobId);
+        pushToast({
+          tone: 'warning',
+          title: locale === 'en' ? 'Job cancelled' : 'Pekerjaan dibatalkan',
+          description: job.title,
+        });
+      } else {
+        removeJob(job.jobId);
+      }
+    } catch (err) {
+      const loc = localizeError(err, locale);
+      pushToast({ tone: 'danger', title: loc.title, description: loc.description });
     }
   };
 
@@ -132,9 +146,9 @@ export function QueueView() {
       <Stack direction="row" align="center" justify="space-between" gap="12px" wrap="wrap">
         <Stack gap="4px">
           <Text as="h1" variant="h1">
-            Antrian
+            {t.queue.title}
           </Text>
-          <Text tone="muted">Kelola semua pekerjaan kompresi, ekstrak, uji, dan konversi.</Text>
+          <Text tone="muted">{t.queue.subtitle}</Text>
         </Stack>
 
         <Stack direction="row" align="center" gap="10px" wrap="wrap">
@@ -143,9 +157,9 @@ export function QueueView() {
             onChange={setFilter}
             data-testid="queue-filter"
             options={[
-              { value: 'all', label: `Semua ${allJobs.length}` },
-              { value: 'active', label: `Aktif ${activeCount}` },
-              { value: 'done', label: `Selesai ${doneCount}` },
+              { value: 'all', label: `${locale === 'en' ? 'All' : 'Semua'} ${allJobs.length}` },
+              { value: 'active', label: `${locale === 'en' ? 'Active' : 'Aktif'} ${activeCount}` },
+              { value: 'done', label: `${locale === 'en' ? 'Done' : 'Selesai'} ${doneCount}` },
             ]}
           />
           <Box style={{ width: '160px' }}>
@@ -162,11 +176,11 @@ export function QueueView() {
             />
           </Box>
           <Button size="sm" icon="sparkles" onClick={() => setActiveNav('tools')}>
-            Alat tambahan
+            {t.queue.toolsBtn}
           </Button>
           {doneCount > 0 ? (
             <Button size="sm" variant="ghost" onClick={clearCompleted}>
-              Bersihkan selesai
+              {t.queue.clearDoneBtn}
             </Button>
           ) : null}
         </Stack>
@@ -176,16 +190,16 @@ export function QueueView() {
         {visibleJobs.length === 0 ? (
           <EmptyState
             icon="queue"
-            title="Antrian pekerjaan kosong"
-            description="Mulai kompresi, ekstrak, atau konversi arsip untuk memantau progres secara real-time di sini."
+            title={t.queue.emptyTitle}
+            description={t.queue.emptyDesc}
             action={
               <Stack direction="row" gap="8px">
                 <Button variant="primary" onClick={() => setActiveNav('create')}>
-                  Buat arsip
+                  {t.create.title}
                 </Button>
                 {!isTauriRuntime() ? (
                   <Button onClick={seedDemoQueue} data-testid="queue-seed-demo">
-                    Muat contoh antrian
+                    {t.queue.seedDemoBtn}
                   </Button>
                 ) : null}
               </Stack>
@@ -194,7 +208,7 @@ export function QueueView() {
         ) : (
           <Stack gap="12px" style={{ paddingRight: '10px' }}>
             {visibleJobs.map((job) => {
-              const badge = statusBadgeFor(job.status);
+              const badge = statusBadgeFor(job.status, locale);
               const isActive = job.status === 'running' || job.status === 'paused';
               const isTerminal = job.status === 'failed' || job.status === 'cancelled';
 

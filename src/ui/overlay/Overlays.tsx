@@ -167,7 +167,7 @@ export function ContextMenu({
   onClose,
   'data-testid': testId,
 }: ContextMenuProps) {
-  const { isPresent, phase, onAnimationEnd } = usePresence(open, 130);
+  const { isPresent, phase, onAnimationEnd } = usePresence(open, 200);
   const [focusedIdx, setFocusedIdx] = useState(0);
   const menuRef = useRef<HTMLElement | null>(null);
 
@@ -279,7 +279,7 @@ export function Popover({
   'data-testid': testId,
 }: PopoverProps) {
   const rootRef = useRef<HTMLElement | null>(null);
-  const { isPresent, phase, onAnimationEnd } = usePresence(open, 140);
+  const { isPresent, phase, onAnimationEnd } = usePresence(open, 240);
 
   useEffect(() => {
     if (!open) return;

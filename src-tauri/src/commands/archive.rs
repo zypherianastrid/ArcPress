@@ -1,19 +1,25 @@
+use std::fs::File;
+use std::io::BufReader;
 use std::path::Path;
-use std::sync::Arc;
 
 use tauri::ipc::Channel;
 use tauri::State;
+use zeroize::Zeroizing;
 
+use crate::commands::channel_sink;
 use crate::engine::{
     engine_for_format, estimate_archive_size, ArchiveEntryInfo, ArchiveFormatKind,
     CreateArchiveOptions, EntryPreview, EstimateResult, ExtractArchiveOptions,
 };
 use crate::error::ArchiveError;
-use crate::jobs::{JobKind, JobManager, JobProgressEvent, JobSnapshot, ProgressSink};
+use crate::jobs::{JobKind, JobManager, JobProgressEvent, JobSnapshot};
 use crate::security::{SecretString, SecurityLimits};
 
 fn to_secret(password: Option<String>) -> Option<SecretString> {
-    password.filter(|s| !s.is_empty()).map(SecretString::new)
+    password
+        .map(Zeroizing::new)
+        .filter(|s| !s.is_empty())
+        .map(|s| SecretString::new(s.to_string()))
 }
 
 pub struct BackendState {
@@ -28,18 +34,18 @@ impl Default for BackendState {
     }
 }
 
-fn channel_sink(channel: Channel<JobProgressEvent>) -> ProgressSink {
-    Arc::new(move |ev: JobProgressEvent| {
-        let _ = channel.send(ev);
-    })
-}
-
 #[tauri::command]
 pub fn create_archive_job(
     state: State<'_, BackendState>,
     options: CreateArchiveOptions,
     on_event: Channel<JobProgressEvent>,
 ) -> Result<String, ArchiveError> {
+    // [OPTIMASI-04] Validate non-empty sources & output_path before submitting background job
+    if options.sources.is_empty() || options.output_path.trim().is_empty() {
+        return Err(ArchiveError::InvalidPath(
+            "Source files and output archive path are required".into(),
+        ));
+    }
     let title = Path::new(&options.output_path)
         .file_name()
         .and_then(|n| n.to_str())
@@ -66,6 +72,12 @@ pub fn extract_archive_job(
     options: ExtractArchiveOptions,
     on_event: Channel<JobProgressEvent>,
 ) -> Result<String, ArchiveError> {
+    // [OPTIMASI-11] Validate archive and destination paths up front before submitting job
+    if options.archive_path.trim().is_empty() || options.output_dir.trim().is_empty() {
+        return Err(ArchiveError::InvalidPath(
+            "Archive path and output directory are required".into(),
+        ));
+    }
     let path = Path::new(&options.archive_path).to_path_buf();
     let format = ArchiveFormatKind::from_path(&path)?;
     let title = path
@@ -251,6 +263,49 @@ pub async fn delete_archive_entries(
         let engine = engine_for_format(format);
         let pw = to_secret(password);
         engine.delete_entries(path, &entry_paths, pw.as_ref())
+    })
+    .await
+    .map_err(|e| ArchiveError::Internal(e.to_string()))?
+}
+
+/// [OPTIMASI-NANAZIP] Reads archive comment (supported cleanly on ZIP archives) for Info/Properties modal.
+#[tauri::command]
+pub async fn get_archive_comment(archive_path: String) -> Result<Option<String>, ArchiveError> {
+    tokio::task::spawn_blocking(move || {
+        let path = Path::new(&archive_path);
+        let fmt = ArchiveFormatKind::from_path(path)?;
+        if fmt != ArchiveFormatKind::Zip {
+            return Ok(None);
+        }
+        let f = File::open(path)?;
+        let arch = zip::ZipArchive::new(BufReader::new(f))
+            .map_err(|e| ArchiveError::IntegrityFailed(e.to_string()))?;
+        let comment = String::from_utf8_lossy(arch.comment()).trim().to_string();
+        if comment.is_empty() {
+            Ok(None)
+        } else {
+            Ok(Some(comment))
+        }
+    })
+    .await
+    .map_err(|e| ArchiveError::Internal(e.to_string()))?
+}
+
+/// [OPTIMASI-14] Sets or updates a ZIP archive comment atomically (Ctrl+Z parity).
+#[tauri::command]
+pub async fn set_archive_comment(
+    archive_path: String,
+    comment: String,
+) -> Result<(), ArchiveError> {
+    tokio::task::spawn_blocking(move || {
+        let path = Path::new(&archive_path);
+        let fmt = ArchiveFormatKind::from_path(path)?;
+        if fmt != ArchiveFormatKind::Zip {
+            return Err(ArchiveError::UnsupportedFormat(
+                "Archive comments are only supported for ZIP archives".into(),
+            ));
+        }
+        crate::engine::zip_engine::ZipEngine::set_zip_comment(path, &comment)
     })
     .await
     .map_err(|e| ArchiveError::Internal(e.to_string()))?

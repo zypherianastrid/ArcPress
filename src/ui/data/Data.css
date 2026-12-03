@@ -38,11 +38,16 @@
     color: var(--text-primary);
     cursor: pointer;
     transition: background-color var(--duration-fast) var(--ease-standard),
-      color var(--duration-fast) var(--ease-standard);
+      color var(--duration-fast) var(--ease-standard),
+      transform var(--duration-fast) var(--ease-out);
   }
 
   .ap-tree-item:hover {
     background-color: var(--bg-elevated);
+  }
+
+  .ap-tree-item:active {
+    transform: scale(0.99);
   }
 
   .ap-tree-item[aria-selected='true'] {
@@ -101,6 +106,7 @@
     font-size: var(--text-sm);
     border-bottom: 1px solid var(--border-default);
     flex: none;
+    overflow: hidden;
     user-select: none;
   }
 

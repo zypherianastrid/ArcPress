@@ -1,3 +1,4 @@
+import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAppStore } from '@/stores/useAppStore';
 
@@ -31,7 +32,7 @@ export function useReducedMotion(): boolean {
 export interface TransitionStateResult {
   mounted: boolean;
   phase: TransitionPhase;
-  onAnimationEnd: () => void;
+  onAnimationEnd: (event?: React.AnimationEvent<HTMLElement>) => void;
 }
 
 /**
@@ -42,6 +43,9 @@ export function useTransitionState(open: boolean, fallbackMs = 220): TransitionS
   const reducedMotion = useReducedMotion();
   const [mounted, setMounted] = useState<boolean>(open);
   const [phase, setPhase] = useState<TransitionPhase>(open ? 'entered' : 'exited');
+  // [OPTIMASI-08] Track mounted in a ref so toggling mounted does not re-trigger the effect/timer
+  const mountedRef = useRef<boolean>(mounted);
+  mountedRef.current = mounted;
   const timerRef = useRef<number | null>(null);
 
   const clearTimer = useCallback(() => {
@@ -67,7 +71,7 @@ export function useTransitionState(open: boolean, fallbackMs = 220): TransitionS
       return clearTimer;
     }
 
-    if (!mounted) {
+    if (!mountedRef.current) {
       setPhase('exited');
       return;
     }
@@ -85,17 +89,22 @@ export function useTransitionState(open: boolean, fallbackMs = 220): TransitionS
     }, fallbackMs);
 
     return clearTimer;
-  }, [open, reducedMotion, fallbackMs, mounted, clearTimer]);
+  }, [open, reducedMotion, fallbackMs, clearTimer]);
 
-  const onAnimationEnd = useCallback(() => {
-    clearTimer();
-    if (phase === 'entering') {
-      setPhase('entered');
-    } else if (phase === 'exiting') {
-      setPhase('exited');
-      setMounted(false);
-    }
-  }, [phase, clearTimer]);
+  const onAnimationEnd = useCallback(
+    (event?: React.AnimationEvent<HTMLElement>) => {
+      // [OPTIMASI-08] Ignore bubbled animationend events from nested child components
+      if (event && event.target !== event.currentTarget) return;
+      clearTimer();
+      if (phase === 'entering') {
+        setPhase('entered');
+      } else if (phase === 'exiting') {
+        setPhase('exited');
+        setMounted(false);
+      }
+    },
+    [phase, clearTimer]
+  );
 
   return { mounted, phase, onAnimationEnd };
 }
@@ -106,7 +115,7 @@ export function useTransitionState(open: boolean, fallbackMs = 220): TransitionS
 export function usePresence(present: boolean, exitDurationMs = 200): {
   isPresent: boolean;
   phase: TransitionPhase;
-  onAnimationEnd: () => void;
+  onAnimationEnd: (event?: React.AnimationEvent<HTMLElement>) => void;
 } {
   const { mounted, phase, onAnimationEnd } = useTransitionState(present, exitDurationMs);
   return { isPresent: mounted, phase, onAnimationEnd };

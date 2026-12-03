@@ -1,4 +1,4 @@
-use std::fs::{self, File};
+use std::fs;
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::Path;
 
@@ -13,12 +13,14 @@ use xz2::read::XzDecoder;
 use xz2::write::XzEncoder;
 
 use crate::engine::io_helpers::{
-    resolve_conflict_path, stream_copy_guarded, AtomicOutputFile,
+    resolve_conflict_path, stream_copy_guarded, AtomicOutputFile, FastExtractFile,
 };
-use crate::engine::split_volume::{split_file_into_volumes, MultiVolumeReader};
+use crate::engine::perf::{self, DirCache};
+use crate::engine::split_volume::{split_file_into_volumes, strip_split_suffix, MultiVolumeReader};
 use crate::engine::{
-    remove_sources_if_requested, ArchiveEntryInfo, ArchiveFormat, ArchiveFormatKind,
-    CreateArchiveOptions, CreateResult, ExtractArchiveOptions, ExtractResult, TestResult,
+    apply_zone_identifier, read_archive_zone_id, remove_sources_if_requested, ArchiveEntryInfo,
+    ArchiveFormat, ArchiveFormatKind, CreateArchiveOptions, CreateResult, ExtractArchiveOptions,
+    ExtractResult, TestResult,
 };
 use crate::error::ArchiveError;
 use crate::jobs::JobContext;
@@ -35,8 +37,10 @@ impl SingleStreamEngine {
         Self { format }
     }
 
+    // [OPTIMASI-05] Strip .001 split volume extension before stripping .gz/.xz/.zst/.lz4
     fn inner_name(archive_path: &Path) -> String {
-        archive_path
+        let stripped = strip_split_suffix(archive_path);
+        stripped
             .file_stem()
             .and_then(|s| s.to_str())
             .filter(|s| !s.is_empty())
@@ -47,7 +51,7 @@ impl SingleStreamEngine {
     fn open_decoder(&self, archive_path: &Path) -> Result<(Box<dyn Read>, u64), ArchiveError> {
         let mv = MultiVolumeReader::open(archive_path)?;
         let len = mv.total_len();
-        let buf = BufReader::new(mv);
+        let buf = BufReader::with_capacity(1024 * 1024, mv);
 
         let reader: Box<dyn Read> = match self.format {
             ArchiveFormatKind::Gz => Box::new(GzDecoder::new(buf)),
@@ -83,7 +87,8 @@ impl ArchiveFormat for SingleStreamEngine {
         _limits: &SecurityLimits,
         _password: Option<&SecretString>,
     ) -> Result<Vec<ArchiveEntryInfo>, ArchiveError> {
-        let csize = fs::metadata(archive_path)?.len();
+        // [OPTIMASI-05] Use MultiVolumeReader total_len so split single-stream archives report full compressed size
+        let csize = MultiVolumeReader::open(archive_path)?.total_len();
         let name = Self::inner_name(archive_path);
         Ok(vec![ArchiveEntryInfo {
             path: name.clone(),
@@ -110,16 +115,20 @@ impl ArchiveFormat for SingleStreamEngine {
             ));
         }
         let src_path = Path::new(&opts.sources[0]);
-        if !src_path.is_file() {
+        let src_meta = fs::symlink_metadata(src_path).map_err(|_| {
+            ArchiveError::InvalidPath(format!("Source file not found: {}", src_path.display()))
+        })?;
+        if src_meta.file_type().is_symlink() || !src_meta.is_file() {
             return Err(ArchiveError::InvalidPath(
-                "Single-stream compression supports files only (use TAR.* for folders)".into(),
+                "Single-stream compression supports regular files only (use TAR.* for folders)"
+                    .into(),
             ));
         }
-        let total_bytes = fs::metadata(src_path)?.len();
-        let mut src = File::open(src_path)?;
+        let total_bytes = src_meta.len();
+        let mut src = BufReader::with_capacity(1024 * 1024, perf::open_sequential_read(src_path)?);
         let out_path = Path::new(&opts.output_path);
         let (atomic, file) = AtomicOutputFile::create(out_path)?;
-        let buf = BufWriter::new(file);
+        let buf = BufWriter::with_capacity(1024 * 1024, file);
         let lvl = opts.level.clamp(1, 9);
         let mut processed = 0u64;
         let label = src_path
@@ -144,10 +153,21 @@ impl ArchiveFormat for SingleStreamEngine {
                 enc.finish()?;
             }
             ArchiveFormatKind::Zst => {
-                let zstd_lvl = ((lvl as i32) * 2).clamp(1, 19);
+                let zstd_lvl = match lvl {
+                    1 => 1,
+                    2 => 2,
+                    3 => 3,
+                    4 => 5,
+                    5 => 6,
+                    6 => 9,
+                    7 => 12,
+                    8 => 16,
+                    _ => 19,
+                };
                 let mut enc = zstd::stream::write::Encoder::new(buf, zstd_lvl)?;
-                if opts.threads > 0 {
-                    let _ = enc.multithread(opts.threads);
+                let eff_threads = perf::resolve_worker_threads(opts.threads) as u32;
+                if eff_threads > 1 {
+                    let _ = enc.multithread(eff_threads);
                 }
                 stream_copy_guarded(&mut src, Some(&mut enc), None, ctx, &mut processed, total_bytes, label)?;
                 enc.finish()?;
@@ -202,7 +222,14 @@ impl ArchiveFormat for SingleStreamEngine {
         let mut guard = BombGuard::new(opts.limits.clone(), csize);
         guard.record_entry()?;
 
-        let (atomic, mut out_file) = AtomicOutputFile::create(&final_target)?;
+        let zone_id = if opts.preserve_zone_id {
+            read_archive_zone_id(archive_path)
+        } else {
+            None
+        };
+        let mut dir_cache = DirCache::default();
+        let _ = dir_cache.ensure_dir(dest_root);
+        let (fast_out, mut out_file) = FastExtractFile::create(&final_target, 0, &mut dir_cache)?;
         let mut processed = 0u64;
         stream_copy_guarded(
             &mut reader,
@@ -215,7 +242,8 @@ impl ArchiveFormat for SingleStreamEngine {
         )?;
         out_file.flush()?;
         drop(out_file);
-        atomic.commit()?;
+        let committed = fast_out.commit()?;
+        apply_zone_identifier(&committed, zone_id.as_deref());
 
         Ok(ExtractResult {
             output_dir: dest_root.to_string_lossy().into_owned(),
@@ -312,6 +340,7 @@ mod tests {
                         preserve_timestamps: true,
                         limits: SecurityLimits::default(),
                         password: None,
+                        ..ExtractArchiveOptions::default()
                     },
                     &ctx,
                 )

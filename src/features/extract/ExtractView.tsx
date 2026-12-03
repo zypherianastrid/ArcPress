@@ -30,36 +30,42 @@ import {
   type ConflictPolicy,
 } from '@/ipc/archive';
 import { copyTextToClipboard, pickFilesDialog } from '@/ipc/dialog';
+import { revealInExplorer } from '@/ipc/system';
 import { localizeError } from '@/i18n/errors';
 import { useT } from '@/i18n/strings';
 import { useAppStore } from '@/stores/useAppStore';
 import { useJobStore } from '@/stores/useJobStore';
+import { isTauriRuntime } from '@/utils/env';
 import {
   formatBytes,
   formatEta,
   formatSpeed,
+  isExecutableEntryName,
   proposeExtractFolder,
   splitPathDirAndName,
 } from '@/utils/format';
 
-type ExtractMode = 'archiveFolder' | 'here' | 'custom';
-
-function isTauriRuntime(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
+type ExtractMode = 'smart' | 'archiveFolder' | 'here' | 'custom';
 
 export interface ExtractViewProps {
+  active?: boolean;
   externalArchivePath?: string | null;
+  externalExtractMode?: 'smart' | 'here' | 'archiveFolder';
   onConsumeExternalArchive?: () => void;
 }
 
 export function ExtractView({
+  active = true,
   externalArchivePath,
+  externalExtractMode,
   onConsumeExternalArchive,
 }: ExtractViewProps) {
   const locale = useAppStore((s) => s.locale);
   const defaultExtractDir = useAppStore((s) => s.defaultExtractDir);
   const defaultConflictPolicy = useAppStore((s) => s.defaultConflictPolicy);
+  const eliminateDupRootDefault = useAppStore((s) => s.eliminateDupRoot);
+  const preserveZoneIdDefault = useAppStore((s) => s.preserveZoneId);
+  const openFolderAfterExtractDefault = useAppStore((s) => s.openFolderAfterExtract);
   const t = useT(locale);
   const pushToast = useToastStore((s) => s.push);
   const upsertEvent = useJobStore((s) => s.upsertEvent);
@@ -68,13 +74,18 @@ export function ExtractView({
   const [archivePath, setArchivePath] = useState('');
   const [archiveSize, setArchiveSize] = useState(0);
   const [entriesPreview, setEntriesPreview] = useState<ArchiveEntryInfo[]>([]);
-  const [mode, setMode] = useState<ExtractMode>(defaultExtractDir ? 'custom' : 'archiveFolder');
+  const [mode, setMode] = useState<ExtractMode>(
+    defaultExtractDir ? 'custom' : 'archiveFolder'
+  );
   const [customDir, setCustomDir] = useState(defaultExtractDir);
   const [destDir, setDestDir] = useState('');
 
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [conflictPolicy, setConflictPolicy] = useState<ConflictPolicy>(defaultConflictPolicy);
   const [preserveTimestamps, setPreserveTimestamps] = useState(true);
+  const [eliminateDupRoot, setEliminateDupRoot] = useState(eliminateDupRootDefault);
+  const [preserveZoneId, setPreserveZoneId] = useState(preserveZoneIdDefault);
+  const [openFolderAfter, setOpenFolderAfter] = useState(openFolderAfterExtractDefault);
   const [maxRatio, setMaxRatio] = useState(100);
 
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
@@ -96,10 +107,27 @@ export function ExtractView({
       setArchiveSize(sizeHint);
       setDoneDir(null);
       setJobError(null);
-      setDestDir(proposeExtractFolder(path, mode, customDir));
+      setDestDir(proposeExtractFolder(path, mode === 'smart' ? 'here' : mode, customDir));
 
       if (!isTauriRuntime()) {
-        setEntriesPreview([]);
+        if (path.toLowerCase().includes('installer')) {
+          setEntriesPreview([
+            {
+              path: 'setup-assistant.exe',
+              name: 'setup-assistant.exe',
+              isDir: false,
+              size: 4096,
+              compressedSize: 2048,
+              ratioPercent: 50,
+              modifiedTimestamp: null,
+              crc32: null,
+              encrypted: false,
+              method: 'Deflated',
+            },
+          ]);
+        } else {
+          setEntriesPreview([]);
+        }
         return;
       }
 
@@ -121,14 +149,17 @@ export function ExtractView({
 
   useEffect(() => {
     if (externalArchivePath) {
+      if (externalExtractMode) {
+        setMode(externalExtractMode);
+      }
       void loadArchive(externalArchivePath);
       onConsumeExternalArchive?.();
     }
-  }, [externalArchivePath, loadArchive, onConsumeExternalArchive]);
+  }, [externalArchivePath, externalExtractMode, loadArchive, onConsumeExternalArchive]);
 
   useEffect(() => {
     if (archivePath) {
-      setDestDir(proposeExtractFolder(archivePath, mode, customDir));
+      setDestDir(proposeExtractFolder(archivePath, mode === 'smart' ? 'here' : mode, customDir));
     }
   }, [archivePath, mode, customDir]);
 
@@ -140,7 +171,7 @@ export function ExtractView({
       filters: [
         {
           name: 'Archives',
-          extensions: ['zip', '7z', 'rar', 'tar', 'gz', 'tgz', 'bz2', 'tbz2', 'xz', 'txz', 'zst', 'tzst', 'lz4', '001'],
+          extensions: ['zip', '7z', 'rar', 'r00', 'r01', 'tar', 'gz', 'tgz', 'bz2', 'tbz2', 'xz', 'txz', 'zst', 'tzst', 'lz4', 'asar', 'iso', '001'],
         },
       ],
     });
@@ -166,7 +197,9 @@ export function ExtractView({
     if (!archivePath) return;
     setJobError(null);
     setDoneDir(null);
-    const targetDir = destDir.trim() || proposeExtractFolder(archivePath, mode, customDir);
+    const targetDir =
+      destDir.trim() ||
+      proposeExtractFolder(archivePath, mode === 'smart' ? 'here' : mode, customDir);
     const activePw = overridePassword ?? passwordInput;
 
     if (!isTauriRuntime()) {
@@ -231,16 +264,28 @@ export function ExtractView({
             maxCompressionRatio: maxRatio,
           },
           password: activePw || null,
+          smartExtract: mode === 'smart',
+          eliminateDupRoot,
+          preserveZoneId,
         },
         (ev) => {
           upsertEvent(ev);
           if (ev.status === 'completed') {
             setPasswordInput('');
-            setDoneDir(ev.outputPath ?? targetDir);
+            const finalDir = ev.outputPath ?? targetDir;
+            setDoneDir(finalDir);
+            if (activePw && entriesPreview.length === 0) {
+              void listArchive(archivePath, undefined, activePw)
+                .then(setEntriesPreview)
+                .catch(() => {});
+            }
+            if (openFolderAfter) {
+              void revealInExplorer(finalDir);
+            }
             pushToast({
               tone: 'success',
               title: t.extract.doneTitle,
-              description: ev.outputPath ?? targetDir,
+              description: finalDir,
             });
           } else if (ev.status === 'failed' && ev.error) {
             if (ev.error.code === 'WRONG_PASSWORD') {
@@ -262,6 +307,19 @@ export function ExtractView({
       pushToast({ tone: 'danger', title: loc.title, description: loc.description });
     }
   };
+
+  useEffect(() => {
+    if (!active || !archivePath || isRunning || doneDir) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (passwordModalOpen) return;
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        void handleStartExtract();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
 
   return (
     <Stack gap="16px" flex={1} style={{ minHeight: 0 }} data-testid="extract-view">
@@ -333,6 +391,15 @@ export function ExtractView({
               />
             </Box>
 
+            {entriesPreview.some((e) => !e.isDir && isExecutableEntryName(e.path)) ? (
+              <Banner
+                tone="warning"
+                title={t.extract.executableWarningTitle}
+                description={t.extract.executableWarningDesc}
+                data-testid="extract-executable-warning"
+              />
+            ) : null}
+
             <Stack gap="8px">
               <Text variant="caption" tone="muted">
                 {t.extract.modeLabel}
@@ -342,6 +409,7 @@ export function ExtractView({
                 onChange={setMode}
                 data-testid="extract-mode"
                 options={[
+                  { value: 'smart', label: t.extract.modeSmart },
                   { value: 'archiveFolder', label: t.extract.modeArchiveFolder },
                   { value: 'here', label: t.extract.modeHere },
                   { value: 'custom', label: t.extract.modeCustom },
@@ -403,6 +471,21 @@ export function ExtractView({
                   checked={preserveTimestamps}
                   onChange={setPreserveTimestamps}
                   label={t.extract.preserveTimestamps}
+                />
+                <Switch
+                  checked={eliminateDupRoot}
+                  onChange={setEliminateDupRoot}
+                  label={t.extract.eliminateDupRoot}
+                />
+                <Switch
+                  checked={preserveZoneId}
+                  onChange={setPreserveZoneId}
+                  label={t.extract.preserveZoneId}
+                />
+                <Switch
+                  checked={openFolderAfter}
+                  onChange={setOpenFolderAfter}
+                  label={t.extract.openFolderAfterExtract}
                 />
                 <NumberField
                   label="Batas rasio Zip Bomb"
@@ -469,9 +552,12 @@ export function ExtractView({
               <Button
                 size="sm"
                 icon="folder"
-                onClick={() =>
-                  pushToast({ tone: 'info', title: t.extract.openFolder, description: doneDir })
-                }
+                onClick={() => {
+                  if (isTauriRuntime()) {
+                    void revealInExplorer(doneDir);
+                  }
+                  pushToast({ tone: 'info', title: t.extract.openFolder, description: doneDir });
+                }}
               >
                 {t.extract.openFolder}
               </Button>

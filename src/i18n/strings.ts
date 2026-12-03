@@ -85,6 +85,7 @@ export interface TranslationDict {
     modeLabel: string;
     modeArchiveFolder: string;
     modeHere: string;
+    modeSmart: string;
     modeCustom: string;
     destinationLabel: string;
     advancedToggle: string;
@@ -94,6 +95,12 @@ export interface TranslationDict {
     conflictSkip: string;
     conflictRename: string;
     preserveTimestamps: string;
+    eliminateDupRoot: string;
+    preserveZoneId: string;
+    openFolderAfterExtract: string;
+    executableWarningTitle: string;
+    executableWarningDesc: string;
+    executableBadge: string;
     startButton: string;
     doneTitle: string;
     openFolder: string;
@@ -164,6 +171,39 @@ export interface TranslationDict {
     resetConfirmAction: string;
     resetDoneToast: string;
     openShowcase: string;
+    smartExtractLabel: string;
+    eliminateDupRootLabel: string;
+    preserveZoneIdLabel: string;
+    openFolderAfterExtractLabel: string;
+  };
+  queue: {
+    title: string;
+    subtitle: string;
+    emptyTitle: string;
+    emptyDesc: string;
+    toolsBtn: string;
+    clearDoneBtn: string;
+    seedDemoBtn: string;
+  };
+  history: {
+    title: string;
+    subtitle: string;
+    searchPlaceholder: string;
+    clearBtn: string;
+    emptyTitle: string;
+    emptyDesc: string;
+    browseAction: string;
+  };
+  tools: {
+    title: string;
+    subtitle: string;
+    backToQueue: string;
+    checksumTab: string;
+    testTab: string;
+    convertTab: string;
+    mergeTab: string;
+    benchmarkTab: string;
+    saveSha256Btn: string;
   };
 }
 
@@ -253,6 +293,7 @@ const id: TranslationDict = {
     modeLabel: 'Tujuan ekstrak',
     modeArchiveFolder: 'Ke folder arsip',
     modeHere: 'Ekstrak di sini',
+    modeSmart: 'Ekstrak Cerdas (Smart)',
     modeCustom: 'Pilih folder…',
     destinationLabel: 'Folder tujuan',
     advancedToggle: 'Lanjutan',
@@ -262,6 +303,13 @@ const id: TranslationDict = {
     conflictSkip: 'Lewati',
     conflictRename: 'Ganti nama',
     preserveTimestamps: 'Pertahankan tanggal & waktu asli',
+    eliminateDupRoot: 'Hapus folder root ganda (ElimDup)',
+    preserveZoneId: 'Terapkan Zone.Identifier (Mark-of-the-Web)',
+    openFolderAfterExtract: 'Buka folder tujuan setelah selesai',
+    executableWarningTitle: 'Arsip berisi program atau skrip eksekusi',
+    executableWarningDesc:
+      'File .exe/.bat/.ps1 di dalam arsip akan ditandai Mark-of-the-Web (Zone.Identifier) bila berasal dari internet. Pastikan Anda mempercayai sumber arsip sebelum menjalankannya.',
+    executableBadge: 'Eksekusi',
     startButton: 'Ekstrak sekarang',
     doneTitle: 'Ekstrak selesai',
     openFolder: 'Buka folder',
@@ -324,7 +372,7 @@ const id: TranslationDict = {
     systemTitle: 'Integrasi Sistem & Explorer',
     explorerMenuLabel: 'Menu klik kanan Windows Explorer',
     explorerMenuDesc: 'Tambahkan pintasan Buka & Kompres ArchivePeak pada menu konteks Explorer (HKCU).',
-    fileAssocLabel: 'Asosiasi format arsip (.zip, .7z, .rar, .tar.*)',
+    fileAssocLabel: 'Asosiasi format arsip (.zip, .7z, .rar, .iso, .tar.*)',
     fileAssocDesc: 'Daftarkan ArchivePeak pada Open With / aplikasi arsip Windows untuk ekstensi arsip.',
     resetTitle: 'Pemulihan Pengaturan',
     resetButton: 'Reset ke default',
@@ -334,6 +382,39 @@ const id: TranslationDict = {
     resetConfirmAction: 'Ya, reset pengaturan',
     resetDoneToast: 'Semua pengaturan telah dikembalikan ke default.',
     openShowcase: 'Showcase UI',
+    smartExtractLabel: 'Smart Extraction default (otomatis hindari folder ganda)',
+    eliminateDupRootLabel: 'Eliminasi folder root ganda saat ekstrak (ElimDup)',
+    preserveZoneIdLabel: 'Propagasi keamanan Zone.Identifier (Mark-of-the-Web)',
+    openFolderAfterExtractLabel: 'Buka folder hasil ekstrak di Explorer secara otomatis',
+  },
+  queue: {
+    title: 'Antrian',
+    subtitle: 'Kelola semua pekerjaan kompresi, ekstrak, uji, dan konversi.',
+    emptyTitle: 'Antrian pekerjaan kosong',
+    emptyDesc: 'Mulai kompresi, ekstrak, atau konversi arsip untuk memantau progres secara real-time di sini.',
+    toolsBtn: 'Alat tambahan',
+    clearDoneBtn: 'Bersihkan selesai',
+    seedDemoBtn: 'Muat contoh antrian',
+  },
+  history: {
+    title: 'Riwayat',
+    subtitle: 'Catatan pekerjaan yang tersimpan lokal di perangkat ini.',
+    searchPlaceholder: 'Cari riwayat arsip…',
+    clearBtn: 'Bersihkan riwayat',
+    emptyTitle: 'Belum ada riwayat pekerjaan',
+    emptyDesc: 'Setiap operasi kompresi, ekstrak, uji integritas, atau konversi yang selesai akan tercatat otomatis di sini.',
+    browseAction: 'Jelajah',
+  },
+  tools: {
+    title: 'Alat Tambahan',
+    subtitle: 'Hitung Hasher (CRC32/64, MD5, SHA-1/256/512, BLAKE3), uji integritas, konversi, gabung, dan benchmark.',
+    backToQueue: 'Lihat Antrian',
+    checksumTab: 'Checksum & Hasher',
+    testTab: 'Uji Integritas',
+    convertTab: 'Konversi',
+    mergeTab: 'Gabung Arsip',
+    benchmarkTab: 'Benchmark',
+    saveSha256Btn: 'Simpan .sha256',
   },
 };
 
@@ -423,6 +504,7 @@ const en: TranslationDict = {
     modeLabel: 'Extract destination',
     modeArchiveFolder: 'Into archive folder',
     modeHere: 'Extract here',
+    modeSmart: 'Extract Here (Smart)',
     modeCustom: 'Choose folder…',
     destinationLabel: 'Destination folder',
     advancedToggle: 'Advanced',
@@ -432,6 +514,13 @@ const en: TranslationDict = {
     conflictSkip: 'Skip',
     conflictRename: 'Rename',
     preserveTimestamps: 'Preserve original timestamps',
+    eliminateDupRoot: 'Eliminate duplicate root folder (ElimDup)',
+    preserveZoneId: 'Propagate Zone.Identifier (Mark-of-the-Web)',
+    openFolderAfterExtract: 'Open destination folder when finished',
+    executableWarningTitle: 'Archive contains executable programs or scripts',
+    executableWarningDesc:
+      'Executable files (.exe/.bat/.ps1) retain Mark-of-the-Web (Zone.Identifier) protection when extracted. Only run programs from sources you trust.',
+    executableBadge: 'Executable',
     startButton: 'Extract now',
     doneTitle: 'Extraction complete',
     openFolder: 'Open folder',
@@ -494,7 +583,7 @@ const en: TranslationDict = {
     systemTitle: 'System & Explorer Integration',
     explorerMenuLabel: 'Windows Explorer right-click menu',
     explorerMenuDesc: 'Add Open & Compress ArchivePeak actions to Explorer context menus (HKCU, no admin required).',
-    fileAssocLabel: 'Archive file associations (.zip, .7z, .rar, .tar.*)',
+    fileAssocLabel: 'Archive file associations (.zip, .7z, .rar, .iso, .tar.*)',
     fileAssocDesc: 'Register ArchivePeak for supported archive formats via HKCU OpenWithProgids.',
     resetTitle: 'Reset Preferences',
     resetButton: 'Reset to defaults',
@@ -504,6 +593,39 @@ const en: TranslationDict = {
     resetConfirmAction: 'Yes, reset settings',
     resetDoneToast: 'All settings restored to factory defaults.',
     openShowcase: 'UI Showcase',
+    smartExtractLabel: 'Smart Extraction by default (avoid messy loose files / double folders)',
+    eliminateDupRootLabel: 'Eliminate duplicate root folder on extract (ElimDup)',
+    preserveZoneIdLabel: 'Propagate Zone.Identifier security stream (Mark-of-the-Web)',
+    openFolderAfterExtractLabel: 'Open output folder in Explorer automatically after extract',
+  },
+  queue: {
+    title: 'Queue',
+    subtitle: 'Manage active compression, extraction, test, and conversion jobs.',
+    emptyTitle: 'Job queue is empty',
+    emptyDesc: 'Start compressing, extracting, or converting an archive to monitor real-time progress here.',
+    toolsBtn: 'Tools',
+    clearDoneBtn: 'Clear completed',
+    seedDemoBtn: 'Load sample queue',
+  },
+  history: {
+    title: 'History',
+    subtitle: 'Locally stored job logs on this device.',
+    searchPlaceholder: 'Search archive history…',
+    clearBtn: 'Clear history',
+    emptyTitle: 'No job history yet',
+    emptyDesc: 'Completed compression, extraction, integrity test, or conversion jobs appear here automatically.',
+    browseAction: 'Browse',
+  },
+  tools: {
+    title: 'Additional Tools',
+    subtitle: 'Compute Hasher (CRC32/64, MD5, SHA-1/256/512, BLAKE3), integrity test, convert, merge, and benchmark.',
+    backToQueue: 'View Queue',
+    checksumTab: 'Checksum & Hasher',
+    testTab: 'Integrity Test',
+    convertTab: 'Convert',
+    mergeTab: 'Merge Archives',
+    benchmarkTab: 'Benchmark',
+    saveSha256Btn: 'Save .sha256',
   },
 };
 

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification';
 import type { JobProgressEvent } from '@/ipc/archive';
+import { isTauriRuntime } from '@/utils/env';
 
 export interface ActiveJobRecord extends JobProgressEvent {
   priority: 'normal' | 'high';
@@ -22,10 +23,7 @@ export interface HistoryEntry {
 }
 
 const HISTORY_STORAGE_KEY = 'archivepeak.history.v1';
-
-function isTauriRuntime(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
+const MAX_ACTIVE_QUEUE_RECORDS = 120;
 
 function loadPersistedHistory(): HistoryEntry[] {
   try {
@@ -86,10 +84,26 @@ export const useJobStore = create<JobStoreState>((set, get) => ({
   jobOrder: [],
   history: loadPersistedHistory(),
   maxConcurrency: 2,
-  upsertEvent: (event, detailSubtitle) =>
+  upsertEvent: (event, detailSubtitle) => {
+    // [OPTIMASI-PERF] Coalesce rapid non-terminal progress updates (~15 Hz) to prevent UI thrashing
+    const now = Date.now();
+    const existing = get().jobs[event.jobId];
+    const isTerminal =
+      event.status === 'completed' ||
+      event.status === 'failed' ||
+      event.status === 'cancelled';
+    if (
+      existing &&
+      !isTerminal &&
+      existing.status === event.status &&
+      (detailSubtitle === undefined || existing.detailSubtitle === detailSubtitle) &&
+      now - existing.updatedAt < 66
+    ) {
+      return;
+    }
+
     set((state) => {
       const prev = state.jobs[event.jobId];
-      const now = Date.now();
       const updatedRecord: ActiveJobRecord = {
         ...event,
         priority: prev?.priority ?? 'normal',
@@ -98,10 +112,6 @@ export const useJobStore = create<JobStoreState>((set, get) => ({
         updatedAt: now,
       };
 
-      const isTerminal =
-        event.status === 'completed' ||
-        event.status === 'failed' ||
-        event.status === 'cancelled';
       const wasTerminal =
         prev &&
         (prev.status === 'completed' ||
@@ -125,21 +135,36 @@ export const useJobStore = create<JobStoreState>((set, get) => ({
         savePersistedHistory(nextHistory);
         if (event.status === 'completed' || event.status === 'failed') {
           void notifyJobTerminal(
-            event.status === 'completed' ? 'ArchivePeak · Selesai' : 'ArchivePeak · Gagal',
+            event.status === 'completed' ? 'ArchivePeak ✓' : 'ArchivePeak !',
             event.outputPath ?? event.title
           );
         }
       }
 
+      // [OPTIMASI-08] Cap retained queue records cleanly to prevent unbounded UI store growth
+      const rawOrder = prev ? state.jobOrder : [event.jobId, ...state.jobOrder];
+      const nextJobs: Record<string, ActiveJobRecord> = {
+        ...state.jobs,
+        [event.jobId]: updatedRecord,
+      };
+      const nextOrder: string[] = [];
+      for (const id of rawOrder) {
+        const rec = nextJobs[id];
+        if (!rec) continue;
+        if (nextOrder.length >= MAX_ACTIVE_QUEUE_RECORDS && rec.status !== 'running' && rec.status !== 'queued' && rec.status !== 'paused') {
+          delete nextJobs[id];
+          continue;
+        }
+        nextOrder.push(id);
+      }
+
       return {
-        jobs: {
-          ...state.jobs,
-          [event.jobId]: updatedRecord,
-        },
-        jobOrder: prev ? state.jobOrder : [event.jobId, ...state.jobOrder],
+        jobs: nextJobs,
+        jobOrder: nextOrder,
         history: nextHistory,
       };
-    }),
+    });
+  },
   setJobStatusLocal: (jobId, status) =>
     set((state) => {
       const existing = state.jobs[jobId];

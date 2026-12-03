@@ -1,15 +1,17 @@
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::Instant;
 
+use parking_lot::{Condvar, Mutex};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
 use crate::error::{ArchiveError, ErrorPayload};
 
-const PROGRESS_INTERVAL: Duration = Duration::from_millis(34); // ~30 updates/sec max
+const PROGRESS_INTERVAL_MS: u64 = 34; // ~30 updates/sec max
+const MAX_RETAINED_JOBS: usize = 128;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -31,6 +33,7 @@ pub enum JobKind {
     Extract,
     Test,
     Convert,
+    Merge,
     Checksum,
 }
 
@@ -99,37 +102,43 @@ pub type ProgressSink = Arc<dyn Fn(JobProgressEvent) + Send + Sync>;
 
 struct JobControlInternal {
     cancel_flag: AtomicBool,
+    paused_flag: AtomicBool,
     pause_lock: Mutex<bool>,
     pause_cv: Condvar,
 }
 
 /// Execution context passed to archive engines for cancellation, pause/resume,
-/// and throttled progress reporting.
+/// and lock-free throttled progress reporting.
 pub struct JobContext {
     pub job_id: String,
     pub kind: JobKind,
     pub title: String,
     control: Arc<JobControlInternal>,
     start_time: Instant,
-    last_emit: Mutex<Instant>,
+    last_emit_ms: AtomicU64,
     sink: ProgressSink,
     state_updater: Option<Arc<dyn Fn(&JobProgressEvent) + Send + Sync>>,
 }
 
 impl JobContext {
-    pub fn standalone(job_id: impl Into<String>, kind: JobKind, title: impl Into<String>, sink: ProgressSink) -> Self {
-        let now = Instant::now();
+    pub fn standalone(
+        job_id: impl Into<String>,
+        kind: JobKind,
+        title: impl Into<String>,
+        sink: ProgressSink,
+    ) -> Self {
         Self {
             job_id: job_id.into(),
             kind,
             title: title.into(),
             control: Arc::new(JobControlInternal {
                 cancel_flag: AtomicBool::new(false),
+                paused_flag: AtomicBool::new(false),
                 pause_lock: Mutex::new(false),
                 pause_cv: Condvar::new(),
             }),
-            start_time: now,
-            last_emit: Mutex::new(now.checked_sub(PROGRESS_INTERVAL).unwrap_or(now)),
+            start_time: Instant::now(),
+            last_emit_ms: AtomicU64::new(u64::MAX),
             sink,
             state_updater: None,
         }
@@ -141,23 +150,28 @@ impl JobContext {
 
     pub fn request_cancel(&self) {
         self.control.cancel_flag.store(true, Ordering::Release);
-        let mut paused = self.control.pause_lock.lock().expect("pause mutex");
+        self.control.paused_flag.store(false, Ordering::Release);
+        let mut paused = self.control.pause_lock.lock();
         *paused = false;
         self.control.pause_cv.notify_all();
     }
 
-    /// Checks cancellation and blocks cleanly while paused.
+    /// [OPTIMASI-PERF] Lock-free fast path when active; blocks only while paused.
     pub fn check_point(&self) -> Result<(), ArchiveError> {
         if self.is_cancelled() {
             return Err(ArchiveError::Cancelled);
         }
 
-        let mut paused = self.control.pause_lock.lock().expect("pause mutex");
+        if !self.control.paused_flag.load(Ordering::Acquire) {
+            return Ok(());
+        }
+
+        let mut paused = self.control.pause_lock.lock();
         while *paused {
             if self.is_cancelled() {
                 return Err(ArchiveError::Cancelled);
             }
-            paused = self.control.pause_cv.wait(paused).expect("pause condvar");
+            self.control.pause_cv.wait(&mut paused);
         }
 
         if self.is_cancelled() {
@@ -167,18 +181,23 @@ impl JobContext {
         Ok(())
     }
 
-    /// Emits a progress update throttled to at most ~30 updates/sec.
+    /// [OPTIMASI-PERF] Lock-free throttled progress emission safe across parallel worker threads.
     pub fn report_progress(&self, processed_bytes: u64, total_bytes: u64, current_file: Option<&str>) {
-        let now = Instant::now();
+        let elapsed_dur = self.start_time.elapsed();
+        let elapsed_ms = elapsed_dur.as_millis() as u64;
+        let prev = self.last_emit_ms.load(Ordering::Relaxed);
+        if prev != u64::MAX && elapsed_ms.saturating_sub(prev) < PROGRESS_INTERVAL_MS {
+            return;
+        }
+        if self
+            .last_emit_ms
+            .compare_exchange(prev, elapsed_ms, Ordering::Relaxed, Ordering::Relaxed)
+            .is_err()
         {
-            let mut last = self.last_emit.lock().expect("last_emit mutex");
-            if now.duration_since(*last) < PROGRESS_INTERVAL {
-                return;
-            }
-            *last = now;
+            return;
         }
 
-        let elapsed = now.duration_since(self.start_time).as_secs_f64().max(0.001);
+        let elapsed = elapsed_dur.as_secs_f64().max(0.001);
         let speed = processed_bytes as f64 / elapsed;
         let percent = if total_bytes > 0 {
             ((processed_bytes as f64 / total_bytes as f64) * 100.0).min(99.9)
@@ -259,16 +278,46 @@ struct PendingJob {
     task: Box<dyn FnOnce(&JobContext) -> Result<(u64, u64, Option<String>), ArchiveError> + Send>,
 }
 
+struct JobEntryMeta {
+    control: Arc<JobControlInternal>,
+    sink: ProgressSink,
+}
+
 struct SchedulerInner {
     active_count: usize,
     queue: VecDeque<PendingJob>,
+    order: VecDeque<String>,
     snapshots: HashMap<String, JobSnapshot>,
-    controls: HashMap<String, Arc<JobControlInternal>>,
+    controls: HashMap<String, JobEntryMeta>,
+}
+
+impl SchedulerInner {
+    // [OPTIMASI-06] Evict oldest finished jobs so snapshot/control maps stay bounded
+    fn prune_old_terminal(&mut self) {
+        while self.snapshots.len() > MAX_RETAINED_JOBS {
+            let Some(oldest_id) = self.order.pop_front() else {
+                break;
+            };
+            let is_terminal = self.snapshots.get(&oldest_id).is_some_and(|s| {
+                matches!(
+                    s.status,
+                    JobStatus::Completed | JobStatus::Failed | JobStatus::Cancelled
+                )
+            });
+            if is_terminal {
+                self.snapshots.remove(&oldest_id);
+                self.controls.remove(&oldest_id);
+            } else {
+                self.order.push_back(oldest_id);
+                break;
+            }
+        }
+    }
 }
 
 /// Manages concurrent archive jobs, queue scheduling, pause/resume, and cancellation.
 pub struct JobManager {
-    max_concurrency: AtomicUsize,
+    max_concurrency: Arc<AtomicUsize>,
     inner: Arc<(Mutex<SchedulerInner>, Condvar)>,
 }
 
@@ -284,31 +333,21 @@ impl JobManager {
             Mutex::new(SchedulerInner {
                 active_count: 0,
                 queue: VecDeque::new(),
+                order: VecDeque::new(),
                 snapshots: HashMap::new(),
                 controls: HashMap::new(),
             }),
             Condvar::new(),
         ));
 
-        let manager = Self {
-            max_concurrency: AtomicUsize::new(max_concurrency.max(1)),
+        Self {
+            max_concurrency: Arc::new(AtomicUsize::new(max_concurrency.clamp(1, 16))),
             inner,
-        };
-        manager.spawn_dispatcher();
-        manager
-    }
-
-    fn spawn_dispatcher(&self) {
-        let shared = Arc::clone(&self.inner);
-        let max_conc_ptr = Arc::new(AtomicUsize::new(self.max_concurrency.load(Ordering::Acquire)));
-        // Keep dispatcher reading the same shared AtomicUsize? Let's pass a clone of max_concurrency?
-        // Better: move scheduling check into `try_dispatch_next(&self)` called on submit, finish, and set_max_concurrency!
-        drop(shared);
-        drop(max_conc_ptr);
+        }
     }
 
     pub fn set_max_concurrency(&self, n: usize) {
-        self.max_concurrency.store(n.max(1), Ordering::Release);
+        self.max_concurrency.store(n.clamp(1, 16), Ordering::Release);
         self.dispatch_ready();
     }
 
@@ -323,6 +362,7 @@ impl JobManager {
         let job_id = Uuid::new_v4().to_string();
         let control = Arc::new(JobControlInternal {
             cancel_flag: AtomicBool::new(false),
+            paused_flag: AtomicBool::new(false),
             pause_lock: Mutex::new(false),
             pause_cv: Condvar::new(),
         });
@@ -344,9 +384,18 @@ impl JobManager {
 
         {
             let (lock, _) = &*self.inner;
-            let mut state = lock.lock().expect("scheduler lock");
-            state.snapshots.insert(job_id.clone(), JobSnapshot::from(&queued_event));
-            state.controls.insert(job_id.clone(), Arc::clone(&control));
+            let mut state = lock.lock();
+            state.order.push_back(job_id.clone());
+            state
+                .snapshots
+                .insert(job_id.clone(), JobSnapshot::from(&queued_event));
+            state.controls.insert(
+                job_id.clone(),
+                JobEntryMeta {
+                    control: Arc::clone(&control),
+                    sink: Arc::clone(&sink),
+                },
+            );
             state.queue.push_back(PendingJob {
                 job_id: job_id.clone(),
                 kind,
@@ -355,6 +404,7 @@ impl JobManager {
                 sink: Arc::clone(&sink),
                 task: Box::new(work),
             });
+            state.prune_old_terminal();
         }
 
         (sink)(queued_event);
@@ -368,30 +418,13 @@ impl JobManager {
 
         {
             let (lock, _) = &*self.inner;
-            let mut state = lock.lock().expect("scheduler lock");
+            let mut state = lock.lock();
             while state.active_count < max {
                 let Some(job) = state.queue.pop_front() else {
                     break;
                 };
                 if job.control.cancel_flag.load(Ordering::Acquire) {
-                    if let Some(snap) = state.snapshots.get_mut(&job.job_id) {
-                        snap.status = JobStatus::Cancelled;
-                    }
-                    let ev = JobProgressEvent {
-                        job_id: job.job_id.clone(),
-                        kind: job.kind,
-                        title: job.title.clone(),
-                        status: JobStatus::Cancelled,
-                        percent: 0.0,
-                        processed_bytes: 0,
-                        total_bytes: 0,
-                        speed_bytes_per_sec: 0.0,
-                        eta_seconds: None,
-                        current_file: None,
-                        output_path: None,
-                        error: Some(ArchiveError::Cancelled.to_payload()),
-                    };
-                    (job.sink)(ev);
+                    Self::mark_cancelled_locked(&mut state, &job);
                     continue;
                 }
                 state.active_count += 1;
@@ -403,126 +436,48 @@ impl JobManager {
         }
 
         for job in to_run {
-            let shared_inner = Arc::clone(&self.inner);
-            let max_limit = self.max_concurrency.load(Ordering::Acquire);
-            let _ = max_limit;
-            // Spawn blocking OS worker thread for CPU/IO intensive archive work
             let manager_inner = Arc::clone(&self.inner);
-            let max_conc = self.max_concurrency.load(Ordering::Acquire);
+            let max_conc = Arc::clone(&self.max_concurrency);
             std::thread::spawn(move || {
-                let now = Instant::now();
-                let state_inner = Arc::clone(&shared_inner);
-                let state_updater: Arc<dyn Fn(&JobProgressEvent) + Send + Sync> =
-                    Arc::new(move |ev: &JobProgressEvent| {
-                        let (lock, _) = &*state_inner;
-                        let mut guard = lock.lock().expect("scheduler lock");
-                        guard.snapshots.insert(ev.job_id.clone(), JobSnapshot::from(ev));
-                    });
-
-                let ctx = JobContext {
-                    job_id: job.job_id.clone(),
-                    kind: job.kind,
-                    title: job.title.clone(),
-                    control: job.control,
-                    start_time: now,
-                    last_emit: Mutex::new(now.checked_sub(PROGRESS_INTERVAL).unwrap_or(now)),
-                    sink: job.sink,
-                    state_updater: Some(state_updater),
-                };
-
-                match (job.task)(&ctx) {
-                    Ok((processed, total, out)) => {
-                        ctx.emit_terminal(JobStatus::Completed, processed, total, out, None);
-                    }
-                    Err(ArchiveError::Cancelled) => {
-                        ctx.emit_terminal(
-                            JobStatus::Cancelled,
-                            0,
-                            0,
-                            None,
-                            Some(ArchiveError::Cancelled.to_payload()),
-                        );
-                    }
-                    Err(err) => {
-                        ctx.emit_terminal(JobStatus::Failed, 0, 0, None, Some(err.to_payload()));
-                    }
-                }
-
-                // Decrement active count and dispatch next queued job if any
-                let next_job = {
-                    let (lock, cv) = &*manager_inner;
-                    let mut state = lock.lock().expect("scheduler lock");
-                    state.active_count = state.active_count.saturating_sub(1);
-                    cv.notify_all();
-                    if state.active_count < max_conc {
-                        state.queue.pop_front()
-                    } else {
-                        None
-                    }
-                };
-                if let Some(next) = next_job {
-                    Self::run_chained(manager_inner, next, max_conc);
-                }
+                Self::run_worker_loop(manager_inner, max_conc, job);
             });
         }
     }
 
-    fn run_chained(
+    fn mark_cancelled_locked(state: &mut SchedulerInner, job: &PendingJob) {
+        if let Some(snap) = state.snapshots.get_mut(&job.job_id) {
+            snap.status = JobStatus::Cancelled;
+        }
+        let ev = JobProgressEvent {
+            job_id: job.job_id.clone(),
+            kind: job.kind,
+            title: job.title.clone(),
+            status: JobStatus::Cancelled,
+            percent: 0.0,
+            processed_bytes: 0,
+            total_bytes: 0,
+            speed_bytes_per_sec: 0.0,
+            eta_seconds: None,
+            current_file: None,
+            output_path: None,
+            error: Some(ArchiveError::Cancelled.to_payload()),
+        };
+        (job.sink)(ev);
+    }
+
+    // [OPTIMASI-06] Single unified worker loop reading live max_concurrency AtomicUsize cleanly
+    fn run_worker_loop(
         manager_inner: Arc<(Mutex<SchedulerInner>, Condvar)>,
+        max_conc: Arc<AtomicUsize>,
         mut current: PendingJob,
-        max_conc: usize,
     ) {
         loop {
-            if current.control.cancel_flag.load(Ordering::Acquire) {
-                let ev = JobProgressEvent {
-                    job_id: current.job_id.clone(),
-                    kind: current.kind,
-                    title: current.title.clone(),
-                    status: JobStatus::Cancelled,
-                    percent: 0.0,
-                    processed_bytes: 0,
-                    total_bytes: 0,
-                    speed_bytes_per_sec: 0.0,
-                    eta_seconds: None,
-                    current_file: None,
-                    output_path: None,
-                    error: Some(ArchiveError::Cancelled.to_payload()),
-                };
-                {
-                    let (lock, _) = &*manager_inner;
-                    let mut state = lock.lock().expect("scheduler lock");
-                    state.snapshots.insert(current.job_id.clone(), JobSnapshot::from(&ev));
-                }
-                (current.sink)(ev);
-                let next_opt = {
-                    let (lock, _) = &*manager_inner;
-                    let mut state = lock.lock().expect("scheduler lock");
-                    state.queue.pop_front()
-                };
-                match next_opt {
-                    Some(n) => {
-                        current = n;
-                        continue;
-                    }
-                    None => return,
-                }
-            }
-
-            {
-                let (lock, _) = &*manager_inner;
-                let mut state = lock.lock().expect("scheduler lock");
-                state.active_count += 1;
-                if let Some(snap) = state.snapshots.get_mut(&current.job_id) {
-                    snap.status = JobStatus::Running;
-                }
-            }
-
             let now = Instant::now();
             let state_inner = Arc::clone(&manager_inner);
             let state_updater: Arc<dyn Fn(&JobProgressEvent) + Send + Sync> =
                 Arc::new(move |ev: &JobProgressEvent| {
                     let (lock, _) = &*state_inner;
-                    let mut guard = lock.lock().expect("scheduler lock");
+                    let mut guard = lock.lock();
                     guard.snapshots.insert(ev.job_id.clone(), JobSnapshot::from(ev));
                 });
 
@@ -532,7 +487,7 @@ impl JobManager {
                 title: current.title.clone(),
                 control: current.control,
                 start_time: now,
-                last_emit: Mutex::new(now.checked_sub(PROGRESS_INTERVAL).unwrap_or(now)),
+                last_emit_ms: AtomicU64::new(u64::MAX),
                 sink: current.sink,
                 state_updater: Some(state_updater),
             };
@@ -557,14 +512,27 @@ impl JobManager {
 
             let next_opt = {
                 let (lock, cv) = &*manager_inner;
-                let mut state = lock.lock().expect("scheduler lock");
+                let mut state = lock.lock();
                 state.active_count = state.active_count.saturating_sub(1);
                 cv.notify_all();
-                if state.active_count < max_conc {
-                    state.queue.pop_front()
-                } else {
-                    None
+                let limit = max_conc.load(Ordering::Acquire);
+                let mut picked = None;
+                while state.active_count < limit {
+                    let Some(candidate) = state.queue.pop_front() else {
+                        break;
+                    };
+                    if candidate.control.cancel_flag.load(Ordering::Acquire) {
+                        Self::mark_cancelled_locked(&mut state, &candidate);
+                        continue;
+                    }
+                    state.active_count += 1;
+                    if let Some(snap) = state.snapshots.get_mut(&candidate.job_id) {
+                        snap.status = JobStatus::Running;
+                    }
+                    picked = Some(candidate);
+                    break;
                 }
+                picked
             };
 
             match next_opt {
@@ -574,67 +542,99 @@ impl JobManager {
         }
     }
 
+    fn emit_status_transition(&self, state: &mut SchedulerInner, job_id: &str, to: JobStatus) {
+        let Some(snap) = state.snapshots.get_mut(job_id) else {
+            return;
+        };
+        snap.status = to;
+        if let Some(meta) = state.controls.get(job_id) {
+            let ev = JobProgressEvent {
+                job_id: snap.job_id.clone(),
+                kind: snap.kind,
+                title: snap.title.clone(),
+                status: snap.status,
+                percent: snap.percent,
+                processed_bytes: snap.processed_bytes,
+                total_bytes: snap.total_bytes,
+                speed_bytes_per_sec: snap.speed_bytes_per_sec,
+                eta_seconds: snap.eta_seconds,
+                current_file: snap.current_file.clone(),
+                output_path: snap.output_path.clone(),
+                error: snap.error.clone(),
+            };
+            (meta.sink)(ev);
+        }
+    }
+
     pub fn pause_job(&self, job_id: &str) -> Result<(), ArchiveError> {
         let (lock, _) = &*self.inner;
-        let mut state = lock.lock().expect("scheduler lock");
+        let mut state = lock.lock();
         let ctrl = state
             .controls
             .get(job_id)
             .ok_or_else(|| ArchiveError::JobNotFound(job_id.to_string()))?
+            .control
             .clone();
+        ctrl.paused_flag.store(true, Ordering::Release);
         {
-            let mut paused = ctrl.pause_lock.lock().expect("pause mutex");
+            let mut paused = ctrl.pause_lock.lock();
             *paused = true;
         }
-        if let Some(snap) = state.snapshots.get_mut(job_id) {
-            if snap.status == JobStatus::Running {
-                snap.status = JobStatus::Paused;
-            }
+        let should_emit = state
+            .snapshots
+            .get(job_id)
+            .is_some_and(|s| s.status == JobStatus::Running);
+        if should_emit {
+            self.emit_status_transition(&mut state, job_id, JobStatus::Paused);
         }
         Ok(())
     }
 
     pub fn resume_job(&self, job_id: &str) -> Result<(), ArchiveError> {
         let (lock, _) = &*self.inner;
-        let mut state = lock.lock().expect("scheduler lock");
+        let mut state = lock.lock();
         let ctrl = state
             .controls
             .get(job_id)
             .ok_or_else(|| ArchiveError::JobNotFound(job_id.to_string()))?
+            .control
             .clone();
+        ctrl.paused_flag.store(false, Ordering::Release);
         {
-            let mut paused = ctrl.pause_lock.lock().expect("pause mutex");
+            let mut paused = ctrl.pause_lock.lock();
             *paused = false;
             ctrl.pause_cv.notify_all();
         }
-        if let Some(snap) = state.snapshots.get_mut(job_id) {
-            if snap.status == JobStatus::Paused {
-                snap.status = JobStatus::Running;
-            }
+        let should_emit = state
+            .snapshots
+            .get(job_id)
+            .is_some_and(|s| s.status == JobStatus::Paused);
+        if should_emit {
+            self.emit_status_transition(&mut state, job_id, JobStatus::Running);
         }
         Ok(())
     }
 
     pub fn cancel_job(&self, job_id: &str) -> Result<(), ArchiveError> {
         let (lock, _) = &*self.inner;
-        let state = lock.lock().expect("scheduler lock");
+        let state = lock.lock();
         let ctrl = state
             .controls
             .get(job_id)
             .ok_or_else(|| ArchiveError::JobNotFound(job_id.to_string()))?
+            .control
             .clone();
         ctrl.cancel_flag.store(true, Ordering::Release);
-        {
-            let mut paused = ctrl.pause_lock.lock().expect("pause mutex");
-            *paused = false;
-            ctrl.pause_cv.notify_all();
-        }
+        ctrl.paused_flag.store(false, Ordering::Release);
+        let mut paused = ctrl.pause_lock.lock();
+        *paused = false;
+        ctrl.pause_cv.notify_all();
         Ok(())
     }
 
     pub fn list_jobs(&self) -> Vec<JobSnapshot> {
         let (lock, _) = &*self.inner;
-        let state = lock.lock().expect("scheduler lock");
+        let state = lock.lock();
         state.snapshots.values().cloned().collect()
     }
 }
@@ -643,6 +643,7 @@ impl JobManager {
 mod tests {
     use super::*;
     use std::sync::atomic::AtomicUsize;
+    use std::time::Duration;
 
     #[test]
     fn throttles_progress_events_and_emits_terminal() {
@@ -676,7 +677,7 @@ mod tests {
         let id1 = manager.submit(
             JobKind::Create,
             "Job 1".into(),
-            Arc::new(move |e| ev1.lock().unwrap().push(e)),
+            Arc::new(move |e| ev1.lock().push(e)),
             |ctx| {
                 for _ in 0..20 {
                     ctx.check_point()?;
@@ -689,7 +690,7 @@ mod tests {
         let id2 = manager.submit(
             JobKind::Extract,
             "Job 2".into(),
-            Arc::new(move |e| ev2.lock().unwrap().push(e)),
+            Arc::new(move |e| ev2.lock().push(e)),
             |ctx| {
                 ctx.check_point()?;
                 Ok((50, 50, Some("b".into())))

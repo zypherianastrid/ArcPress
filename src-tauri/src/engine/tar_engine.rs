@@ -14,19 +14,21 @@ use xz2::write::XzEncoder;
 
 use crate::engine::io_helpers::{
     collect_source_files, resolve_conflict_path, stream_copy_guarded, AtomicOutputFile,
+    FastExtractFile,
 };
+use crate::engine::perf::{self, DirCache};
 use crate::engine::split_volume::{split_file_into_volumes, MultiVolumeReader};
 use crate::engine::{
-    apply_mtime, build_entry_preview, matches_selected, path_to_forward_slash,
-    remove_sources_if_requested, ArchiveEntryInfo, ArchiveFormat, ArchiveFormatKind,
-    CreateArchiveOptions, CreateResult, EntryPreview, ExtractArchiveOptions, ExtractResult,
-    PreviewKind, TestResult, PREVIEW_IMAGE_LIMIT, PREVIEW_TEXT_LIMIT,
+    apply_mtime, apply_zone_identifier, build_entry_preview, is_image_extension,
+    matches_selected, path_to_forward_slash, read_archive_zone_id, remove_sources_if_requested,
+    ArchiveEntryInfo, ArchiveFormat, ArchiveFormatKind, CreateArchiveOptions, CreateResult,
+    EntryPreview, ExtractArchiveOptions, ExtractResult, PreviewKind, TestResult,
+    PREVIEW_IMAGE_LIMIT, PREVIEW_TEXT_LIMIT,
 };
 use crate::error::ArchiveError;
 use crate::jobs::JobContext;
 use crate::security::{
-    resolve_safe_destination, sanitize_entry_path, validate_symlink_target, BombGuard,
-    SecretString, SecurityLimits,
+    resolve_safe_destination, sanitize_entry_path, BombGuard, SecretString, SecurityLimits,
 };
 
 pub struct TarEngine {
@@ -41,7 +43,7 @@ impl TarEngine {
     fn open_reader(&self, archive_path: &Path) -> Result<(Box<dyn Read>, u64), ArchiveError> {
         let mv = MultiVolumeReader::open(archive_path)?;
         let len = mv.total_len();
-        let buf = BufReader::new(mv);
+        let buf = BufReader::with_capacity(1024 * 1024, mv);
 
         let reader: Box<dyn Read> = match self.format {
             ArchiveFormatKind::Tar => Box::new(buf),
@@ -66,7 +68,7 @@ impl TarEngine {
         level: u32,
         threads: u32,
     ) -> Result<Box<dyn Write>, ArchiveError> {
-        let buf = BufWriter::new(file);
+        let buf = BufWriter::with_capacity(1024 * 1024, file);
         let lvl = level.clamp(1, 9);
 
         let writer: Box<dyn Write> = match self.format {
@@ -79,10 +81,22 @@ impl TarEngine {
             }
             ArchiveFormatKind::TarXz => Box::new(XzEncoder::new(buf, lvl)),
             ArchiveFormatKind::TarZst => {
-                let zstd_lvl = ((lvl as i32) * 2).clamp(1, 19);
+                // [OPTIMASI-PERF] Map level 1..9 cleanly to 1..19 (level 3 -> 3 default) and always enable zstdmt when threads == 0 (Auto)
+                let zstd_lvl = match lvl {
+                    1 => 1,
+                    2 => 2,
+                    3 => 3,
+                    4 => 5,
+                    5 => 6,
+                    6 => 9,
+                    7 => 12,
+                    8 => 16,
+                    _ => 19,
+                };
                 let mut enc = zstd::stream::write::Encoder::new(buf, zstd_lvl)?;
-                if threads > 0 {
-                    let _ = enc.multithread(threads);
+                let eff_threads = perf::resolve_worker_threads(threads) as u32;
+                if eff_threads > 1 {
+                    let _ = enc.multithread(eff_threads);
                 }
                 Box::new(enc.auto_finish())
             }
@@ -133,6 +147,7 @@ impl ArchiveFormat for TarEngine {
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_else(|| path_str.clone());
             let size = entry.header().size().unwrap_or(0);
+            guard.record_bytes(size)?;
             let mtime = entry.header().mtime().ok().map(|v| v as i64);
             let is_dir = entry.header().entry_type().is_dir();
 
@@ -182,7 +197,7 @@ impl ArchiveFormat for TarEngine {
                 continue;
             }
 
-            let mut src = File::open(&item.abs_path)?;
+            let mut src = perf::open_sequential_read(&item.abs_path)?;
             builder.append_file(&item.rel_path, &mut src)?;
             processed = processed.saturating_add(item.size);
             ctx.report_progress(processed, total_bytes, Some(&rel_str));
@@ -223,9 +238,16 @@ impl ArchiveFormat for TarEngine {
         let (reader, compressed_len) = self.open_reader(archive_path)?;
         let mut tar = TarArchive::new(reader);
         let mut guard = BombGuard::new(opts.limits.clone(), compressed_len);
+        let zone_id = if opts.preserve_zone_id {
+            read_archive_zone_id(archive_path)
+        } else {
+            None
+        };
 
         let mut processed = 0u64;
         let mut extracted = 0usize;
+        let mut dir_cache = DirCache::default();
+        let _ = dir_cache.ensure_dir(dest_root);
 
         for entry_res in tar.entries()? {
             ctx.check_point()?;
@@ -241,17 +263,15 @@ impl ArchiveFormat for TarEngine {
                 continue;
             }
 
+            // [OPTIMASI-01] Block symlink/hardlink entries cleanly during extraction
             if entry_type == EntryType::Symlink || entry_type == EntryType::Link {
-                if let Some(target) = entry.link_name()? {
-                    validate_symlink_target(dest_root, &clean_rel, &target)?;
-                }
                 return Err(ArchiveError::SymlinkBlocked(rel_str));
             }
 
             let safe_target = resolve_safe_destination(dest_root, &clean_rel)?;
 
             if entry_type.is_dir() {
-                fs::create_dir_all(&safe_target)?;
+                dir_cache.ensure_dir(&safe_target)?;
                 extracted += 1;
                 continue;
             }
@@ -260,19 +280,16 @@ impl ArchiveFormat for TarEngine {
                 continue;
             }
 
-            if let Some(parent) = safe_target.parent() {
-                fs::create_dir_all(parent)?;
-            }
-
             let Some(final_target) = resolve_conflict_path(&safe_target, opts.conflict_policy)? else {
                 continue;
             };
 
             let mtime = entry.header().mtime().ok().map(|v| v as i64);
             let entry_size = entry.header().size().unwrap_or(0);
-            let est_total = processed.saturating_add(entry_size);
-            let (atomic, mut out_file) = AtomicOutputFile::create(&final_target)?;
-            stream_copy_guarded(
+            let est_total = compressed_len.max(processed.saturating_add(entry_size));
+            let (fast_out, mut out_file) =
+                FastExtractFile::create(&final_target, entry_size, &mut dir_cache)?;
+            let (written, _) = stream_copy_guarded(
                 &mut entry,
                 Some(&mut out_file),
                 Some(&mut guard),
@@ -282,8 +299,10 @@ impl ArchiveFormat for TarEngine {
                 &rel_str,
             )?;
             out_file.flush()?;
+            fast_out.ensure_final_len(&out_file, written)?;
             drop(out_file);
-            let committed = atomic.commit()?;
+            let committed = fast_out.commit()?;
+            apply_zone_identifier(&committed, zone_id.as_deref());
             if opts.preserve_timestamps {
                 apply_mtime(&committed, mtime);
             }
@@ -355,9 +374,7 @@ impl ArchiveFormat for TarEngine {
         let mut guard = BombGuard::new(limits.clone(), compressed_len);
 
         let lower = target_clean.to_lowercase();
-        let is_img = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".bmp"]
-            .iter()
-            .any(|ext| lower.ends_with(ext));
+        let is_img = is_image_extension(&lower);
         let cap = if is_img { PREVIEW_IMAGE_LIMIT } else { PREVIEW_TEXT_LIMIT };
 
         for entry_res in tar.entries()? {
@@ -467,6 +484,7 @@ mod tests {
                         preserve_timestamps: true,
                         limits: SecurityLimits::default(),
                         password: None,
+                        ..ExtractArchiveOptions::default()
                     },
                     &noop_ctx(JobKind::Extract),
                 )

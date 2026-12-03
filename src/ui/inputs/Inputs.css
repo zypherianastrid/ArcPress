@@ -17,7 +17,8 @@
     gap: 8px;
     color: var(--text-primary);
     transition: border-color var(--duration-fast) var(--ease-standard),
-      background-color var(--duration-fast) var(--ease-standard);
+      background-color var(--duration-fast) var(--ease-standard),
+      box-shadow var(--duration-fast) var(--ease-out);
   }
 
   .ap-field-box:hover:not([data-disabled='true']) {
@@ -26,6 +27,7 @@
 
   .ap-field-box:focus-within:not([data-disabled='true']) {
     border-color: var(--accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
   }
 
   .ap-field-box[data-invalid='true'] {

@@ -1,5 +1,5 @@
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{BufReader, Read, Write};
 use std::path::Path;
 
 use sevenz_rust::lzma::LZMA2Options;
@@ -10,11 +10,14 @@ use sevenz_rust::{
 
 use crate::engine::io_helpers::{
     collect_source_files, resolve_conflict_path, stream_copy_guarded, AtomicOutputFile,
+    FastExtractFile,
 };
+use crate::engine::perf::{self, DirCache};
 use crate::engine::split_volume::{is_split_volume_path, split_file_into_volumes, MultiVolumeReader};
 use crate::engine::{
-    apply_mtime, build_entry_preview, matches_selected, path_to_forward_slash,
-    remove_sources_if_requested, ArchiveEntryInfo, ArchiveFormat, ArchiveFormatKind,
+    apply_mtime, apply_zone_identifier, build_entry_preview, is_image_extension,
+    matches_selected, path_to_forward_slash, read_archive_zone_id, remove_sources_if_requested,
+    resolve_smart_extract_root, ArchiveEntryInfo, ArchiveFormat, ArchiveFormatKind,
     CreateArchiveOptions, CreateResult, EntryPreview, ExtractArchiveOptions, ExtractResult,
     PreviewKind, TestResult, PREVIEW_IMAGE_LIMIT, PREVIEW_TEXT_LIMIT,
 };
@@ -123,6 +126,7 @@ impl ArchiveFormat for SevenzEngine {
 
             let size = entry.size;
             let csize = entry.compressed_size;
+            guard.record_bytes(size)?;
             let ratio_percent = if size > 0 && csize > 0 {
                 ((1.0 - (csize as f64 / size as f64)) * 100.0).clamp(0.0, 99.9)
             } else {
@@ -172,7 +176,7 @@ impl ArchiveFormat for SevenzEngine {
 
         let out_path = Path::new(&opts.output_path);
         let (atomic, file) = AtomicOutputFile::create(out_path)?;
-        let mut writer = SevenZWriter::new(std::io::BufWriter::new(file))
+        let mut writer = SevenZWriter::new(std::io::BufWriter::with_capacity(1024 * 1024, file))
             .map_err(|e| ArchiveError::Internal(e.to_string()))?;
 
         let pw_secret = opts
@@ -202,7 +206,10 @@ impl ArchiveFormat for SevenzEngine {
                     .push_archive_entry::<File>(sz_entry, None)
                     .map_err(|e| ArchiveError::Internal(e.to_string()))?;
             } else {
-                let f = File::open(&item.abs_path)?;
+                let f = BufReader::with_capacity(
+                    1024 * 1024,
+                    perf::open_sequential_read(&item.abs_path)?,
+                );
                 writer
                     .push_archive_entry(sz_entry, Some(f))
                     .map_err(|e| ArchiveError::Internal(e.to_string()))?;
@@ -240,9 +247,14 @@ impl ArchiveFormat for SevenzEngine {
         ctx: &JobContext,
     ) -> Result<ExtractResult, ArchiveError> {
         let archive_path = Path::new(&opts.archive_path);
-        let dest_root = Path::new(&opts.output_dir);
-        fs::create_dir_all(dest_root)?;
+        let base_dest = Path::new(&opts.output_dir);
+        fs::create_dir_all(base_dest)?;
 
+        let zone_id = if opts.preserve_zone_id {
+            read_archive_zone_id(archive_path)
+        } else {
+            None
+        };
         let reader_stream = MultiVolumeReader::open(archive_path)?;
         let total_len = reader_stream.total_len();
         let pw_secret = opts
@@ -253,6 +265,24 @@ impl ArchiveFormat for SevenzEngine {
         let pw = to_sevenz_password(pw_secret.as_ref());
 
         let mut reader = SevenZReader::new(reader_stream, total_len, pw).map_err(map_sevenz_err)?;
+        let raw_paths: Vec<String> = reader
+            .archive()
+            .files
+            .iter()
+            .filter(|f| !f.is_anti_item)
+            .map(|f| f.name.clone())
+            .collect();
+        // [OPTIMASI-NANAZIP] Smart Extraction (-sps) & Eliminate Duplicate Root Folder
+        let (dest_root_owned, strip_root) = resolve_smart_extract_root(
+            archive_path,
+            base_dest,
+            &raw_paths,
+            opts.smart_extract,
+            opts.eliminate_dup_root,
+        );
+        fs::create_dir_all(&dest_root_owned)?;
+        let dest_root = dest_root_owned.as_path();
+
         let total_declared: u64 = reader
             .archive()
             .files
@@ -267,6 +297,8 @@ impl ArchiveFormat for SevenzEngine {
         let conflict_policy = opts.conflict_policy;
         let preserve_ts = opts.preserve_timestamps;
 
+        let mut dir_cache = DirCache::default();
+        let _ = dir_cache.ensure_dir(dest_root);
         let mut inner_err: Option<ArchiveError> = None;
 
         let res = reader.for_each_entries(|entry, stream| {
@@ -295,7 +327,26 @@ impl ArchiveFormat for SevenzEngine {
                 return Ok(true);
             }
 
-            let safe_target = match resolve_safe_destination(dest_root, &clean_rel) {
+            let adjusted_rel = if let Some(ref prefix) = strip_root {
+                if let Some(stripped) = rel_str.strip_prefix(prefix) {
+                    if stripped.is_empty() {
+                        return Ok(true);
+                    }
+                    match sanitize_entry_path(stripped) {
+                        Ok(p) => p,
+                        Err(e) => {
+                            inner_err = Some(e);
+                            return Ok(false);
+                        }
+                    }
+                } else {
+                    clean_rel.clone()
+                }
+            } else {
+                clean_rel.clone()
+            };
+
+            let safe_target = match resolve_safe_destination(dest_root, &adjusted_rel) {
                 Ok(p) => p,
                 Err(e) => {
                     inner_err = Some(e);
@@ -304,19 +355,12 @@ impl ArchiveFormat for SevenzEngine {
             };
 
             if entry.is_directory {
-                if let Err(e) = fs::create_dir_all(&safe_target) {
-                    inner_err = Some(ArchiveError::Io(e));
+                if let Err(e) = dir_cache.ensure_dir(&safe_target) {
+                    inner_err = Some(e);
                     return Ok(false);
                 }
                 extracted += 1;
                 return Ok(true);
-            }
-
-            if let Some(parent) = safe_target.parent() {
-                if let Err(e) = fs::create_dir_all(parent) {
-                    inner_err = Some(ArchiveError::Io(e));
-                    return Ok(false);
-                }
             }
 
             let final_target = match resolve_conflict_path(&safe_target, conflict_policy) {
@@ -328,16 +372,17 @@ impl ArchiveFormat for SevenzEngine {
                 }
             };
 
-            let (atomic, mut out_file) = match AtomicOutputFile::create(&final_target) {
-                Ok(pair) => pair,
-                Err(e) => {
-                    inner_err = Some(e);
-                    return Ok(false);
-                }
-            };
+            let (fast_out, mut out_file) =
+                match FastExtractFile::create(&final_target, entry.size, &mut dir_cache) {
+                    Ok(pair) => pair,
+                    Err(e) => {
+                        inner_err = Some(e);
+                        return Ok(false);
+                    }
+                };
 
             let mut reader_wrap = stream;
-            if let Err(e) = stream_copy_guarded(
+            let written = match stream_copy_guarded(
                 &mut reader_wrap,
                 Some(&mut out_file),
                 Some(&mut guard),
@@ -346,13 +391,24 @@ impl ArchiveFormat for SevenzEngine {
                 total_declared,
                 &rel_str,
             ) {
-                inner_err = Some(e);
+                Ok((w, _)) => w,
+                Err(e) => {
+                    inner_err = Some(e);
+                    return Ok(false);
+                }
+            };
+            if let Err(e) = out_file
+                .flush()
+                .and_then(|_| fast_out.ensure_final_len(&out_file, written))
+            {
+                inner_err = Some(ArchiveError::Io(e));
                 return Ok(false);
             }
             drop(out_file);
 
-            match atomic.commit() {
+            match fast_out.commit() {
                 Ok(committed) => {
+                    apply_zone_identifier(&committed, zone_id.as_deref());
                     if preserve_ts && entry.has_last_modified_date {
                         let secs =
                             (entry.last_modified_date.to_raw() / 10_000_000) as i64 - 11_644_473_600;
@@ -374,7 +430,7 @@ impl ArchiveFormat for SevenzEngine {
         res.map_err(map_sevenz_err)?;
 
         Ok(ExtractResult {
-            output_dir: dest_root.to_string_lossy().into_owned(),
+            output_dir: dest_root_owned.to_string_lossy().into_owned(),
             entries_extracted: extracted,
             bytes_written: processed,
         })
@@ -463,9 +519,7 @@ impl ArchiveFormat for SevenzEngine {
         let mut reader = SevenZReader::new(reader_stream, total_len, pw).map_err(map_sevenz_err)?;
 
         let lower = target_clean.to_lowercase();
-        let is_img = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".bmp"]
-            .iter()
-            .any(|ext| lower.ends_with(ext));
+        let is_img = is_image_extension(&lower);
         let cap = if is_img { PREVIEW_IMAGE_LIMIT } else { PREVIEW_TEXT_LIMIT };
 
         let mut guard = BombGuard::new(limits.clone(), total_len);
@@ -573,7 +627,7 @@ impl ArchiveFormat for SevenzEngine {
                         .push_archive_entry::<File>(sz_entry, None)
                         .map_err(|e| ArchiveError::Internal(e.to_string()))?;
                 } else {
-                    let f = File::open(&item.abs_path)?;
+                    let f = BufReader::new(File::open(&item.abs_path)?);
                     writer
                         .push_archive_entry(sz_entry, Some(f))
                         .map_err(|e| ArchiveError::Internal(e.to_string()))?;
@@ -590,6 +644,11 @@ impl ArchiveFormat for SevenzEngine {
         new_path: &str,
         password: Option<&SecretString>,
     ) -> Result<(), ArchiveError> {
+        if is_split_volume_path(archive_path) {
+            return Err(ArchiveError::UnsupportedFormat(
+                "Editing split multi-volume archives is not supported".into(),
+            ));
+        }
         let old_clean = path_to_forward_slash(&sanitize_entry_path(old_path)?);
         let new_clean = path_to_forward_slash(&sanitize_entry_path(new_path)?);
         let mut found = false;
@@ -634,6 +693,11 @@ impl ArchiveFormat for SevenzEngine {
         entry_paths: &[String],
         password: Option<&SecretString>,
     ) -> Result<(), ArchiveError> {
+        if is_split_volume_path(archive_path) {
+            return Err(ArchiveError::UnsupportedFormat(
+                "Editing split multi-volume archives is not supported".into(),
+            ));
+        }
         let mut targets = Vec::with_capacity(entry_paths.len());
         for p in entry_paths {
             targets.push(path_to_forward_slash(&sanitize_entry_path(p)?));
@@ -779,6 +843,7 @@ mod tests {
                     preserve_timestamps: true,
                     limits: SecurityLimits::default(),
                     password: Some(pw.expose().to_string()),
+                    ..ExtractArchiveOptions::default()
                 },
                 &noop_ctx(JobKind::Extract),
             )
@@ -844,6 +909,7 @@ mod tests {
                     preserve_timestamps: true,
                     limits: SecurityLimits::default(),
                     password: None,
+                    ..ExtractArchiveOptions::default()
                 },
                 &noop_ctx(JobKind::Extract),
             )

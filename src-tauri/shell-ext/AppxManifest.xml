@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+  xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  IgnorableNamespaces="uap rescap desktop4 desktop5 com">
+
+  <Identity
+    Name="ArchivePeak.ShellExtension"
+    Publisher="CN=ArchivePeak"
+    Version="1.0.0.0" />
+
+  <Properties>
+    <DisplayName>ArchivePeak Shell Extension</DisplayName>
+    <PublisherDisplayName>ArchivePeak</PublisherDisplayName>
+    <Logo>archivepeak.ico</Logo>
+    <uap:SupportedUsers>multiple</uap:SupportedUsers>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+
+  <Applications>
+    <Application
+      Id="ArchivePeak"
+      Executable="archivepeak.exe"
+      EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="ArchivePeak"
+        Description="ArchivePeak Fast File Archiver &amp; Compressor"
+        BackgroundColor="transparent"
+        Square150x150Logo="archivepeak.ico"
+        Square44x44Logo="archivepeak.ico" />
+      <Extensions>
+        <desktop4:Extension Category="windows.fileExplorerContextMenus">
+          <desktop4:FileExplorerContextMenus>
+            <desktop5:ItemType Type="*">
+              <desktop5:Verb Id="ArchivePeakCommand" Clsid="7A9A14D9-7E31-4B52-9C01-A2C8E4B70101" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type="Directory">
+              <desktop5:Verb Id="ArchivePeakCommandDir" Clsid="7A9A14D9-7E31-4B52-9C01-A2C8E4B70101" />
+            </desktop5:ItemType>
+          </desktop4:FileExplorerContextMenus>
+        </desktop4:Extension>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:SurrogateServer DisplayName="ArchivePeak IExplorerCommand">
+              <com:Class
+                Id="7A9A14D9-7E31-4B52-9C01-A2C8E4B70101"
+                Path="archivepeak_shell.dll"
+                ThreadingModel="Apartment" />
+            </com:SurrogateServer>
+          </com:ComServer>
+        </com:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>

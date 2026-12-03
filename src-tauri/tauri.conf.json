@@ -33,6 +33,10 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "resources": {
+      "shell-ext/target/release/archivepeak_shell.dll": "archivepeak_shell.dll",
+      "shell-ext/AppxManifest.xml": "AppxManifest.xml"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -46,7 +50,7 @@
     },
     "fileAssociations": [
       {
-        "ext": ["zip", "7z", "rar", "tar", "gz", "bz2", "xz", "zst", "lz4"],
+        "ext": ["zip", "7z", "7zip", "rar", "r00", "r01", "tar", "tgz", "tbz2", "txz", "tzst", "gz", "bz2", "xz", "zst", "lz4", "asar", "iso", "001"],
         "name": "ArchivePeak Archive",
         "description": "Compressed Archive File",
         "mimeType": "application/x-archive"

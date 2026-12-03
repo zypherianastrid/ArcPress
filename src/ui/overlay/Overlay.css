@@ -4,6 +4,7 @@
     inset: 0;
     z-index: var(--z-modal);
     background-color: rgba(8, 10, 14, 0.64);
+    backdrop-filter: blur(4px);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -148,18 +149,21 @@
     width: 220px;
     padding: 6px;
     background-color: var(--bg-elevated);
+    backdrop-filter: blur(12px);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-overlay);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+    transform-origin: top left;
     outline: none;
   }
 
   .ap-context-menu[data-phase='entering'] {
-    animation: ap-scale-in var(--duration-fast) var(--ease-out) forwards;
+    animation: ap-dropdown-in var(--duration-fast) var(--ease-out) forwards;
   }
 
   .ap-context-menu[data-phase='exiting'] {
-    animation: ap-scale-out var(--duration-fast) var(--ease-in) forwards;
+    animation: ap-dropdown-out var(--duration-fast) var(--ease-in) forwards;
+    pointer-events: none;
   }
 
   .ap-context-item {
@@ -172,12 +176,18 @@
     color: var(--text-primary);
     cursor: pointer;
     transition: background-color var(--duration-fast) var(--ease-standard),
-      color var(--duration-fast) var(--ease-standard);
+      color var(--duration-fast) var(--ease-standard),
+      transform var(--duration-fast) var(--ease-out);
   }
 
   .ap-context-item:hover:not([aria-disabled='true']),
   .ap-context-item[data-focused='true']:not([aria-disabled='true']) {
     background-color: var(--bg-hover);
+    transform: translateX(2px);
+  }
+
+  .ap-context-item:active:not([aria-disabled='true']) {
+    transform: scale(0.985);
   }
 
   .ap-context-item[data-danger='true'] {
@@ -203,17 +213,20 @@
     min-width: 220px;
     padding: 12px;
     background-color: var(--bg-elevated);
+    backdrop-filter: blur(12px);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-overlay);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+    transform-origin: top left;
   }
 
   .ap-popover-panel[data-phase='entering'] {
-    animation: ap-scale-in var(--duration-fast) var(--ease-out) forwards;
+    animation: ap-dropdown-in var(--duration-base) var(--ease-out) forwards;
   }
 
   .ap-popover-panel[data-phase='exiting'] {
-    animation: ap-scale-out var(--duration-fast) var(--ease-in) forwards;
+    animation: ap-dropdown-out var(--duration-fast) var(--ease-in) forwards;
+    pointer-events: none;
   }
 
   /* CommandPalette (Ctrl+K) */
@@ -222,6 +235,7 @@
     inset: 0;
     z-index: var(--z-command);
     background-color: rgba(8, 10, 14, 0.64);
+    backdrop-filter: blur(4px);
     display: flex;
     align-items: flex-start;
     justify-content: center;
@@ -266,11 +280,17 @@
     border-radius: var(--radius-md);
     cursor: pointer;
     color: var(--text-primary);
-    transition: background-color var(--duration-fast) var(--ease-standard);
+    transition: background-color var(--duration-fast) var(--ease-standard),
+      transform var(--duration-fast) var(--ease-out);
   }
 
   .ap-command-item[data-selected='true'],
   .ap-command-item:hover {
     background-color: var(--bg-elevated);
+    transform: translateX(2px);
+  }
+
+  .ap-command-item:active {
+    transform: scale(0.99);
   }
 }

@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { LogicalSize } from '@tauri-apps/api/dpi';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { AppRuntimeMeta } from '@/stores/useAppStore';
 
@@ -33,6 +34,30 @@ export async function toggleMaximizeAppWindow(): Promise<boolean> {
 export async function closeAppWindow(): Promise<void> {
   if (!isTauriRuntime()) return;
   await getCurrentWindow().close();
+}
+
+export async function enterMiniWindowMode(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  try {
+    const win = getCurrentWindow();
+    await win.setMinSize(new LogicalSize(620, 440));
+    await win.setSize(new LogicalSize(780, 560));
+    await win.center();
+  } catch {
+    // Ignore capability or resize errors gracefully
+  }
+}
+
+export async function exitMiniWindowMode(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  try {
+    const win = getCurrentWindow();
+    await win.setMinSize(new LogicalSize(960, 640));
+    await win.setSize(new LogicalSize(1280, 800));
+    await win.center();
+  } catch {
+    // Ignore capability or resize errors gracefully
+  }
 }
 
 export async function getIsWindowMaximized(): Promise<boolean> {

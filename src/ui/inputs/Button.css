@@ -16,6 +16,7 @@
     transition: background-color var(--duration-fast) var(--ease-standard),
       border-color var(--duration-fast) var(--ease-standard),
       color var(--duration-fast) var(--ease-standard),
+      box-shadow var(--duration-fast) var(--ease-out),
       transform var(--duration-fast) var(--ease-out),
       opacity var(--duration-fast) var(--ease-standard);
   }
@@ -29,6 +30,7 @@
   .ap-btn:hover:not([aria-disabled='true']) {
     background-color: var(--bg-hover);
     border-color: var(--border-dashed);
+    transform: translateY(-0.5px);
   }
 
   .ap-btn:active:not([aria-disabled='true']) {
@@ -44,6 +46,7 @@
   .ap-btn[data-variant='primary']:hover:not([aria-disabled='true']) {
     background-color: var(--accent-hover);
     border-color: var(--accent-hover);
+    box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 28%, transparent);
   }
 
   .ap-btn[data-variant='ghost'] {

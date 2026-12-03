@@ -75,6 +75,7 @@
 
   .ap-nav-item:hover:not([data-active='true']) {
     color: var(--text-primary);
+    transform: translateX(2px);
   }
 
   .ap-nav-item[data-active='true'] {
@@ -147,12 +148,13 @@
   }
 
   .ap-statusbar {
-    height: var(--statusbar-height);
+    min-height: var(--statusbar-height);
+    height: auto;
     flex: none;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 0 14px;
+    padding: 8px 16px;
     border-top: 1px solid var(--border-subtle);
     color: var(--text-muted);
     font-size: var(--text-sm);

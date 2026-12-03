@@ -19,15 +19,23 @@
     cursor: pointer;
     transition: border-color var(--duration-fast) var(--ease-standard),
       background-color var(--duration-fast) var(--ease-standard),
+      box-shadow var(--duration-fast) var(--ease-out),
       transform var(--duration-fast) var(--ease-out);
   }
 
   .ap-select-trigger:hover:not([aria-disabled='true']) {
+    background-color: var(--bg-surface);
     border-color: var(--border-dashed);
+  }
+
+  .ap-select-trigger:active:not([aria-disabled='true']) {
+    transform: scale(0.988);
   }
 
   .ap-select-trigger[aria-expanded='true'] {
     border-color: var(--accent);
+    background-color: var(--bg-surface);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
   }
 
   .ap-select-trigger[aria-disabled='true'] {
@@ -37,10 +45,12 @@
 
   .ap-select-chevron {
     color: var(--text-muted);
-    transition: transform var(--duration-fast) var(--ease-out);
+    transition: transform var(--duration-base) var(--ease-out),
+      color var(--duration-fast) var(--ease-standard);
   }
 
   .ap-select-trigger[aria-expanded='true'] .ap-select-chevron {
+    color: var(--accent);
     transform: rotate(180deg);
   }
 
@@ -48,22 +58,27 @@
     position: absolute;
     left: 0;
     right: 0;
-    top: calc(100% + 4px);
+    top: calc(100% + 5px);
     z-index: var(--z-dropdown);
+    max-height: 260px;
+    overflow-y: auto;
     padding: 6px;
     background-color: var(--bg-elevated);
+    backdrop-filter: blur(12px);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-overlay);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
     transform-origin: top center;
+    will-change: transform, opacity;
   }
 
   .ap-select-menu[data-phase='entering'] {
-    animation: ap-scale-in var(--duration-fast) var(--ease-out) forwards;
+    animation: ap-dropdown-in var(--duration-base) var(--ease-out) forwards;
   }
 
   .ap-select-menu[data-phase='exiting'] {
-    animation: ap-scale-out var(--duration-fast) var(--ease-in) forwards;
+    animation: ap-dropdown-out var(--duration-fast) var(--ease-in) forwards;
+    pointer-events: none;
   }
 
   .ap-select-option {
@@ -76,17 +91,28 @@
     color: var(--text-primary);
     cursor: pointer;
     transition: background-color var(--duration-fast) var(--ease-standard),
-      color var(--duration-fast) var(--ease-standard);
+      color var(--duration-fast) var(--ease-standard),
+      transform var(--duration-fast) var(--ease-out);
   }
 
   .ap-select-option:hover,
   .ap-select-option[data-focused='true'] {
     background-color: var(--bg-hover);
+    transform: translateX(2px);
+  }
+
+  .ap-select-option:active {
+    transform: scale(0.985);
   }
 
   .ap-select-option[aria-selected='true'] {
     background-color: var(--accent-subtle);
     color: var(--accent);
+    font-weight: var(--font-medium);
+  }
+
+  .ap-select-option[aria-selected='true'] svg {
+    animation: ap-check-pop var(--duration-fast) var(--ease-spring);
   }
 
   /* Slider - matches Main.dc.html .trk */
@@ -122,12 +148,14 @@
     background-color: #ffffff;
     box-shadow: var(--shadow-sm);
     margin-left: -8px;
-    transition: transform var(--duration-fast) var(--ease-out);
+    transition: transform var(--duration-fast) var(--ease-spring),
+      box-shadow var(--duration-fast) var(--ease-out);
   }
 
   .ap-slider-track:hover:not([aria-disabled='true']) .ap-slider-thumb,
   .ap-slider-track[data-dragging='true'] .ap-slider-thumb {
-    transform: scale(1.15);
+    transform: scale(1.18);
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 24%, transparent);
   }
 
   /* SegmentedControl - matches Main.dc.html .seg */
@@ -148,17 +176,20 @@
     cursor: pointer;
     transition: background-color var(--duration-fast) var(--ease-standard),
       color var(--duration-fast) var(--ease-standard),
+      box-shadow var(--duration-fast) var(--ease-standard),
       transform var(--duration-fast) var(--ease-out);
   }
 
   .ap-segmented-item:hover:not([aria-selected='true']) {
     color: var(--text-primary);
+    background-color: rgba(255, 255, 255, 0.04);
   }
 
   .ap-segmented-item[aria-selected='true'] {
     background-color: var(--border-default);
     color: var(--text-primary);
     font-weight: var(--font-medium);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
   }
 
   .ap-segmented-item:active {
@@ -180,11 +211,17 @@
     cursor: pointer;
     border-radius: var(--radius-sm) var(--radius-sm) 0 0;
     transition: color var(--duration-fast) var(--ease-standard),
-      background-color var(--duration-fast) var(--ease-standard);
+      background-color var(--duration-fast) var(--ease-standard),
+      transform var(--duration-fast) var(--ease-out);
   }
 
   .ap-tab-item:hover {
     color: var(--text-primary);
+    background-color: rgba(255, 255, 255, 0.03);
+  }
+
+  .ap-tab-item:active {
+    transform: scale(0.98);
   }
 
   .ap-tab-item[aria-selected='true'] {
@@ -211,6 +248,6 @@
 
   .ap-tab-panel {
     padding-top: 12px;
-    animation: ap-view-enter var(--duration-fast) var(--ease-out);
+    animation: ap-view-enter var(--duration-base) var(--ease-out);
   }
 }

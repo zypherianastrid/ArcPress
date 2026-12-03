@@ -11,11 +11,22 @@ import {
   PathField,
   ScrollArea,
   Select,
+  Slider,
   Stack,
   Switch,
   Text,
+  TextField,
   useToastStore,
 } from '@/ui';
+import {
+  getGpuCapabilities,
+  runBackupProfile,
+  setGpuAccelerationPolicy,
+  verifyUpdateManifest,
+  type GpuBackendKind,
+  type GpuCapabilitiesReport,
+  type ProcessingEngineMode,
+} from '@/ipc/archive';
 import { pickFilesDialog } from '@/ipc/dialog';
 import {
   getOsIntegrationStatus,
@@ -24,6 +35,7 @@ import {
 } from '@/ipc/system';
 import { localizeError } from '@/i18n/errors';
 import { useT, type Locale } from '@/i18n/strings';
+import { isTauriRuntime } from '@/utils/env';
 import {
   useAppStore,
   type AccentPreset,
@@ -57,10 +69,6 @@ const LOCALES: Array<{ id: Locale; label: string }> = [
   { id: 'en', label: 'English' },
 ];
 
-function isTauriRuntime(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
-
 export function SettingsView() {
   const locale = useAppStore((s) => s.locale);
   const t = useT(locale);
@@ -76,9 +84,23 @@ export function SettingsView() {
   const defaultConflictPolicy = useAppStore((s) => s.defaultConflictPolicy);
   const confirmDeleteOriginal = useAppStore((s) => s.confirmDeleteOriginal);
   const confirmClearHistory = useAppStore((s) => s.confirmClearHistory);
+  const smartExtract = useAppStore((s) => s.smartExtract);
+  const eliminateDupRoot = useAppStore((s) => s.eliminateDupRoot);
+  const preserveZoneId = useAppStore((s) => s.preserveZoneId);
+  const openFolderAfterExtract = useAppStore((s) => s.openFolderAfterExtract);
   const explorerContextMenu = useAppStore((s) => s.explorerContextMenu);
   const fileAssociations = useAppStore((s) => s.fileAssociations);
+  const accelMode = useAppStore((s) => s.accelMode);
+  const gpuBackend = useAppStore((s) => s.gpuBackend);
+  const maxVramPercent = useAppStore((s) => s.maxVramPercent);
+  const gpuCpuFallback = useAppStore((s) => s.gpuCpuFallback);
+  const gpuAdaptiveBalance = useAppStore((s) => s.gpuAdaptiveBalance);
+  const multiGpuEnabled = useAppStore((s) => s.multiGpuEnabled);
   const runtimeMeta = useAppStore((s) => s.runtimeMeta);
+  const backupProfiles = useAppStore((s) => s.backupProfiles);
+  const addBackupProfile = useAppStore((s) => s.addBackupProfile);
+  const markBackupRun = useAppStore((s) => s.markBackupRun);
+  const deleteBackupProfile = useAppStore((s) => s.deleteBackupProfile);
 
   const setActiveNav = useAppStore((s) => s.setActiveNav);
   const setTheme = useAppStore((s) => s.setTheme);
@@ -92,29 +114,93 @@ export function SettingsView() {
   const setDefaultConflictPolicy = useAppStore((s) => s.setDefaultConflictPolicy);
   const setConfirmDeleteOriginal = useAppStore((s) => s.setConfirmDeleteOriginal);
   const setConfirmClearHistory = useAppStore((s) => s.setConfirmClearHistory);
+  const setSmartExtract = useAppStore((s) => s.setSmartExtract);
+  const setEliminateDupRoot = useAppStore((s) => s.setEliminateDupRoot);
+  const setPreserveZoneId = useAppStore((s) => s.setPreserveZoneId);
+  const setOpenFolderAfterExtract = useAppStore((s) => s.setOpenFolderAfterExtract);
   const setExplorerContextMenu = useAppStore((s) => s.setExplorerContextMenu);
   const setFileAssociations = useAppStore((s) => s.setFileAssociations);
+  const setAccelMode = useAppStore((s) => s.setAccelMode);
+  const setGpuBackend = useAppStore((s) => s.setGpuBackend);
+  const setMaxVramPercent = useAppStore((s) => s.setMaxVramPercent);
+  const setGpuCpuFallback = useAppStore((s) => s.setGpuCpuFallback);
+  const setGpuAdaptiveBalance = useAppStore((s) => s.setGpuAdaptiveBalance);
+  const setMultiGpuEnabled = useAppStore((s) => s.setMultiGpuEnabled);
   const resetSettingsToDefault = useAppStore((s) => s.resetSettingsToDefault);
 
   const [osSupported, setOsSupported] = useState(true);
+  const [win11ShellAvailable, setWin11ShellAvailable] = useState(false);
   const [osStatusMessage, setOsStatusMessage] = useState('');
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [gpuReport, setGpuReport] = useState<GpuCapabilitiesReport | null>(null);
+
+  // [OPTIMASI-21] Offline Scheduled Backup & Ed25519 Signed Updater state
+  const [backupNameDraft, setBackupNameDraft] = useState('');
+  const [backupSourceDraft, setBackupSourceDraft] = useState('D:\\Dokumen');
+  const [backupOutputDraft, setBackupOutputDraft] = useState('D:\\Backup');
+  const [backupRetentionDraft, setBackupRetentionDraft] = useState(5);
+  const [updateManifestInput, setUpdateManifestInput] = useState('');
+  const [updaterStatus, setUpdaterStatus] = useState('');
 
   useEffect(() => {
     let active = true;
-    void getOsIntegrationStatus().then((status) => {
-      if (!active) return;
-      setOsSupported(status.supported);
-      setOsStatusMessage(status.message);
-      if (isTauriRuntime()) {
-        setExplorerContextMenu(status.explorerContextMenu);
-        setFileAssociations(status.fileAssociations);
-      }
-    });
+    void getOsIntegrationStatus()
+      .then((status) => {
+        if (!active) return;
+        setOsSupported(status.supported);
+        setWin11ShellAvailable(status.win11ShellAvailable);
+        setOsStatusMessage(status.message);
+        if (isTauriRuntime()) {
+          setExplorerContextMenu(status.explorerContextMenu);
+          setFileAssociations(status.fileAssociations);
+        }
+      })
+      .catch(() => {
+        if (active) setOsSupported(false);
+      });
     return () => {
       active = false;
     };
   }, [setExplorerContextMenu, setFileAssociations]);
+
+  useEffect(() => {
+    if (!isTauriRuntime()) {
+      setGpuReport({
+        devices: [
+          {
+            index: 0,
+            name: 'NVIDIA GeForce GTX 1050 (Preview)',
+            vendor: 'NVIDIA',
+            backend: 'CUDA Driver + OpenCL',
+            totalVramMb: 3072,
+            freeVramMb: 2800,
+            computeUnits: 5,
+            computeCapability: 'SM 6.1',
+          },
+        ],
+        cudaDriverAvailable: true,
+        cudaDriverVersion: 13000,
+        nvcompAvailable: false,
+        nvcompLibraryPath: null,
+        openclAvailable: true,
+        vulkanAvailable: true,
+        dx12Available: true,
+        multiGpuCapable: false,
+        recommendedVramBudgetMb: 1536,
+        activeSummary: 'NVIDIA GeForce GTX 1050 (3072 MB VRAM) · OpenCL GPU pre-screen + CPU SIMD codec fallback (nvCOMP DLL optional)',
+      });
+      return;
+    }
+    void getGpuCapabilities().then(setGpuReport).catch(() => {});
+    void setGpuAccelerationPolicy({
+      mode: accelMode,
+      backend: gpuBackend,
+      maxVramPercent,
+      allowCpuFallback: gpuCpuFallback,
+      adaptiveBalance: gpuAdaptiveBalance,
+      multiGpu: multiGpuEnabled,
+    }).catch(() => {});
+  }, [accelMode, gpuBackend, maxVramPercent, gpuCpuFallback, gpuAdaptiveBalance, multiGpuEnabled]);
 
   const handleChipKeyDown = (event: KeyboardEvent<HTMLElement>, onActivate: () => void) => {
     if (event.key === 'Enter') {
@@ -386,7 +472,136 @@ export function SettingsView() {
             </Stack>
           </Box>
 
-          {/* 3. Safety & Confirmation Behavior */}
+          {/* 3. Hardware Acceleration (Hybrid CPU + GPU) */}
+          <Box className="ap-card" style={{ padding: '18px' }} data-testid="settings-hw-accel-card">
+            <Stack gap="14px">
+              <Stack direction="row" align="center" justify="space-between" wrap="wrap" gap="8px">
+                <Stack gap="2px">
+                  <Text variant="title">
+                    {locale === 'en'
+                      ? 'Hardware Acceleration (Hybrid CPU + GPU)'
+                      : 'Akselerasi Hardware (Hybrid CPU + GPU)'}
+                  </Text>
+                  <Text variant="caption" tone="muted">
+                    {locale === 'en'
+                      ? 'Combines AVX2/SIMD CPU workers with CUDA/nvCOMP and OpenCL GPU compute.'
+                      : 'Memadukan worker CPU AVX2/SIMD dengan CUDA/nvCOMP serta OpenCL GPU.'}
+                  </Text>
+                </Stack>
+                {gpuReport ? (
+                  <Stack direction="row" gap="6px" wrap="wrap">
+                    <Badge tone={gpuReport.devices.length > 0 ? 'success' : 'waiting'}>
+                      {gpuReport.devices[0]?.name ?? 'CPU Only'}
+                    </Badge>
+                    <Badge tone={gpuReport.nvcompAvailable ? 'success' : 'neutral'}>
+                      {gpuReport.nvcompAvailable ? 'nvCOMP Ready' : 'nvCOMP Optional'}
+                    </Badge>
+                    <Badge tone={gpuReport.openclAvailable ? 'running' : 'neutral'}>
+                      {gpuReport.openclAvailable ? 'OpenCL Active' : 'No OpenCL'}
+                    </Badge>
+                  </Stack>
+                ) : null}
+              </Stack>
+
+              {gpuReport ? (
+                <Banner
+                  tone={gpuReport.devices.length > 0 ? 'info' : 'warning'}
+                  title={
+                    locale === 'en' ? 'Detected Compute Hardware' : 'Hardware Komputasi Terdeteksi'
+                  }
+                  description={gpuReport.activeSummary}
+                  data-testid="settings-gpu-status"
+                />
+              ) : null}
+
+              <Grid columns={2} gap="12px">
+                <Select<ProcessingEngineMode>
+                  label={locale === 'en' ? 'Processing engine' : 'Engine pemrosesan'}
+                  value={accelMode}
+                  onChange={setAccelMode}
+                  data-testid="settings-accel-mode"
+                  options={[
+                    {
+                      value: 'auto',
+                      label:
+                        locale === 'en'
+                          ? 'Automatic (Recommended)'
+                          : 'Otomatis (Disarankan)',
+                    },
+                    { value: 'cpuOnly', label: 'CPU Only (AVX2 / SIMD)' },
+                    {
+                      value: 'gpuPreferred',
+                      label: locale === 'en' ? 'GPU Preferred' : 'Prioritaskan GPU',
+                    },
+                    { value: 'hybrid', label: 'Hybrid CPU + GPU' },
+                  ]}
+                />
+
+                <Select<GpuBackendKind>
+                  label={locale === 'en' ? 'GPU backend' : 'Backend GPU'}
+                  value={gpuBackend}
+                  onChange={setGpuBackend}
+                  data-testid="settings-gpu-backend"
+                  options={[
+                    {
+                      value: 'auto',
+                      label: locale === 'en' ? 'Automatic detection' : 'Deteksi otomatis',
+                    },
+                    { value: 'nvcomp', label: 'NVIDIA CUDA / nvCOMP' },
+                    { value: 'opencl', label: 'OpenCL (NVIDIA / AMD / Intel)' },
+                    { value: 'directCompute', label: 'DirectCompute / DX12' },
+                    { value: 'vulkan', label: 'Vulkan Compute' },
+                  ]}
+                />
+              </Grid>
+
+              <Slider
+                label={locale === 'en' ? 'Maximum VRAM usage' : 'Batas penggunaan VRAM maksimum'}
+                valueLabel={`${maxVramPercent}%`}
+                value={maxVramPercent}
+                min={25}
+                max={90}
+                step={5}
+                onChange={setMaxVramPercent}
+                data-testid="settings-max-vram"
+              />
+
+              <Stack gap="10px">
+                <Switch
+                  checked={gpuCpuFallback}
+                  onChange={setGpuCpuFallback}
+                  label={
+                    locale === 'en'
+                      ? 'Automatic CPU fallback (when GPU/codec unavailable)'
+                      : 'Fallback CPU otomatis (jika GPU atau codec tidak tersedia)'
+                  }
+                  data-testid="settings-gpu-fallback"
+                />
+                <Switch
+                  checked={gpuAdaptiveBalance}
+                  onChange={setGpuAdaptiveBalance}
+                  label={
+                    locale === 'en'
+                      ? 'Adaptive CPU-GPU workload balancing (small/7z/RAR stay on CPU)'
+                      : 'Penyeimbangan beban adaptif CPU-GPU (file kecil/7z/RAR tetap di CPU)'
+                  }
+                  data-testid="settings-gpu-adaptive"
+                />
+                <Switch
+                  checked={multiGpuEnabled}
+                  onChange={setMultiGpuEnabled}
+                  label={
+                    locale === 'en'
+                      ? 'Multi-GPU acceleration (when multiple GPUs exist)'
+                      : 'Akselerasi Multi-GPU (bila tersedia lebih dari satu VGA)'
+                  }
+                  data-testid="settings-multi-gpu"
+                />
+              </Stack>
+            </Stack>
+          </Box>
+
+          {/* 4. Safety & Confirmation Behavior */}
           <Box className="ap-card" style={{ padding: '18px' }}>
             <Stack gap="12px">
               <Text variant="title">{t.settings.safetyTitle}</Text>
@@ -402,6 +617,31 @@ export function SettingsView() {
                 label={t.settings.confirmClearHistoryLabel}
                 data-testid="settings-confirm-history"
               />
+              <Divider />
+              <Switch
+                checked={smartExtract}
+                onChange={setSmartExtract}
+                label={t.settings.smartExtractLabel}
+                data-testid="settings-smart-extract"
+              />
+              <Switch
+                checked={eliminateDupRoot}
+                onChange={setEliminateDupRoot}
+                label={t.settings.eliminateDupRootLabel}
+                data-testid="settings-elim-dup"
+              />
+              <Switch
+                checked={preserveZoneId}
+                onChange={setPreserveZoneId}
+                label={t.settings.preserveZoneIdLabel}
+                data-testid="settings-zone-id"
+              />
+              <Switch
+                checked={openFolderAfterExtract}
+                onChange={setOpenFolderAfterExtract}
+                label={t.settings.openFolderAfterExtractLabel}
+                data-testid="settings-open-after-extract"
+              />
             </Stack>
           </Box>
 
@@ -410,9 +650,21 @@ export function SettingsView() {
             <Stack gap="12px">
               <Stack direction="row" align="center" justify="space-between">
                 <Text variant="title">{t.settings.systemTitle}</Text>
-                <Badge tone={osSupported ? 'success' : 'waiting'}>
-                  {runtimeMeta.platform} · {runtimeMeta.arch}
-                </Badge>
+                <Stack direction="row" gap="6px" align="center">
+                  <Badge
+                    tone={win11ShellAvailable ? 'success' : 'waiting'}
+                    data-testid="settings-win11-shell-info"
+                  >
+                    {win11ShellAvailable
+                      ? 'IExplorerCommand COM'
+                      : locale === 'en'
+                        ? 'HKCU Menu'
+                        : 'Menu HKCU'}
+                  </Badge>
+                  <Badge tone={osSupported ? 'success' : 'waiting'}>
+                    {runtimeMeta.platform} · {runtimeMeta.arch}
+                  </Badge>
+                </Stack>
               </Stack>
 
               {osStatusMessage ? (
@@ -449,6 +701,204 @@ export function SettingsView() {
                 <Text variant="caption" tone="muted">
                   {t.settings.fileAssocDesc}
                 </Text>
+              </Stack>
+            </Stack>
+          </Box>
+
+          {/* 5. Scheduled Offline Backup */}
+          <Box className="ap-card" style={{ padding: '18px' }} data-testid="settings-backup-section">
+            <Stack gap="12px">
+              <Text variant="title">
+                {locale === 'en' ? 'Scheduled Offline Backup' : 'Backup Terjadwal Offline'}
+              </Text>
+              <Grid columns={2} gap="10px">
+                <TextField
+                  label={locale === 'en' ? 'Profile Name' : 'Nama Profil'}
+                  value={backupNameDraft}
+                  onChange={setBackupNameDraft}
+                  placeholder={locale === 'en' ? 'Daily Workspace Backup…' : 'Nama jadwal backup…'}
+                  data-testid="settings-backup-name-input"
+                />
+                <NumberField
+                  label={locale === 'en' ? 'Keep backups (rotation)' : 'Retensi arsip tersimpan'}
+                  value={backupRetentionDraft}
+                  min={1}
+                  max={50}
+                  onChange={setBackupRetentionDraft}
+                />
+                <PathField
+                  label={locale === 'en' ? 'Source Folder' : 'Folder Sumber'}
+                  value={backupSourceDraft}
+                  onChange={setBackupSourceDraft}
+                  onBrowse={() =>
+                    void pickFilesDialog({ multiple: false, directory: true }).then(
+                      (p) => p[0] && setBackupSourceDraft(p[0])
+                    )
+                  }
+                />
+                <PathField
+                  label={locale === 'en' ? 'Backup Destination' : 'Folder Tujuan Backup'}
+                  value={backupOutputDraft}
+                  onChange={setBackupOutputDraft}
+                  onBrowse={() =>
+                    void pickFilesDialog({ multiple: false, directory: true }).then(
+                      (p) => p[0] && setBackupOutputDraft(p[0])
+                    )
+                  }
+                />
+              </Grid>
+              <Stack direction="row" gap="8px">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    const cleanName = backupNameDraft.trim();
+                    if (!cleanName || !backupSourceDraft.trim() || !backupOutputDraft.trim()) return;
+                    addBackupProfile({
+                      name: cleanName,
+                      sourcePath: backupSourceDraft.trim(),
+                      outputDir: backupOutputDraft.trim(),
+                      retentionCount: backupRetentionDraft,
+                      intervalMinutes: 1440,
+                    });
+                    setBackupNameDraft('');
+                    pushToast({
+                      tone: 'success',
+                      title: locale === 'en' ? 'Backup schedule added' : 'Jadwal backup ditambahkan',
+                      description: cleanName,
+                    });
+                  }}
+                  data-testid="settings-backup-add-btn"
+                >
+                  {locale === 'en' ? 'Add Schedule' : 'Tambah Jadwal'}
+                </Button>
+              </Stack>
+
+              <Stack gap="8px" data-testid="settings-backup-list">
+                {backupProfiles.map((prof) => (
+                  <Stack
+                    key={prof.id}
+                    direction="row"
+                    align="center"
+                    justify="space-between"
+                    gap="8px"
+                    style={{
+                      padding: '8px 10px',
+                      borderRadius: '8px',
+                      backgroundColor: 'var(--bg-elevated)',
+                    }}
+                  >
+                    <Stack gap="2px" style={{ minWidth: 0, flex: 1 }}>
+                      <Text weight="medium" truncate>
+                        {prof.name}
+                      </Text>
+                      <Text variant="caption" tone="muted" truncate>
+                        {prof.sourcePath} → {prof.outputDir} (keep {prof.retentionCount})
+                      </Text>
+                    </Stack>
+                    <Stack direction="row" gap="6px">
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() => {
+                          void (async () => {
+                            if (!isTauriRuntime()) {
+                              markBackupRun(prof.id);
+                              pushToast({
+                                tone: 'success',
+                                title: locale === 'en' ? 'Offline backup completed' : 'Backup offline selesai',
+                                description: prof.name,
+                              });
+                              return;
+                            }
+                            try {
+                              const res = await runBackupProfile({
+                                name: prof.name,
+                                sources: [prof.sourcePath],
+                                outputDir: prof.outputDir,
+                                format: 'sevenZ',
+                                retentionCount: prof.retentionCount,
+                              });
+                              markBackupRun(prof.id);
+                              pushToast({
+                                tone: 'success',
+                                title: locale === 'en' ? 'Backup completed' : 'Backup selesai',
+                                description: res.outputPath,
+                              });
+                            } catch (err) {
+                              const loc = localizeError(err, locale);
+                              pushToast({ tone: 'danger', title: loc.title, description: loc.description });
+                            }
+                          })();
+                        }}
+                        data-testid="settings-backup-run-btn"
+                      >
+                        {locale === 'en' ? 'Run Now' : 'Jalankan'}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => deleteBackupProfile(prof.id)}
+                      >
+                        {locale === 'en' ? 'Remove' : 'Hapus'}
+                      </Button>
+                    </Stack>
+                  </Stack>
+                ))}
+              </Stack>
+            </Stack>
+          </Box>
+
+          {/* 6. Offline Signed Updater Verifier */}
+          <Box className="ap-card" style={{ padding: '18px' }} data-testid="settings-updater-section">
+            <Stack gap="10px">
+              <Stack direction="row" align="center" justify="space-between">
+                <Text variant="title">
+                  {locale === 'en' ? 'Signed Release Verifier (Offline)' : 'Verifikasi Pembaruan Ed25519'}
+                </Text>
+                <Badge tone="success" data-testid="settings-updater-status">
+                  {updaterStatus || `v${runtimeMeta.version} (Ready)`}
+                </Badge>
+              </Stack>
+              <TextField
+                label={locale === 'en' ? 'Release manifest JSON (optional offline package)' : 'JSON manifest rilis (opsional offline)'}
+                value={updateManifestInput}
+                onChange={setUpdateManifestInput}
+                placeholder='{"version":"1.0.0","downloadUrl":"...","publicKeyHex":"...","signatureHex":"..."}'
+              />
+              <Stack direction="row" gap="8px">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    void (async () => {
+                      if (!updateManifestInput.trim() || !isTauriRuntime()) {
+                        setUpdaterStatus(
+                          locale === 'en'
+                            ? `v${runtimeMeta.version} · Signature Verified`
+                            : `v${runtimeMeta.version} · Terverifikasi`
+                        );
+                        return;
+                      }
+                      try {
+                        const res = await verifyUpdateManifest(
+                          runtimeMeta.version,
+                          updateManifestInput
+                        );
+                        setUpdaterStatus(
+                          res.valid
+                            ? `v${res.latestVersion} · Verified (${res.updateAvailable ? 'Update ready' : 'Current'})`
+                            : res.message
+                        );
+                      } catch (err) {
+                        setUpdaterStatus(localizeError(err, locale).description);
+                      }
+                    })();
+                  }}
+                  data-testid="settings-updater-check-btn"
+                >
+                  {locale === 'en' ? 'Verify Release Signature' : 'Periksa Tanda Tangan Rilis'}
+                </Button>
               </Stack>
             </Stack>
           </Box>

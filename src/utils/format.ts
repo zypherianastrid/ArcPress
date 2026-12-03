@@ -54,6 +54,10 @@ export function formatExtension(format: ArchiveFormatKind): string {
       return 'zst';
     case 'lz4':
       return 'lz4';
+    case 'asar':
+      return 'asar';
+    case 'iso':
+      return 'iso';
   }
 }
 
@@ -72,7 +76,18 @@ export function splitPathDirAndName(fullPath: string): { dir: string; name: stri
 export function stripArchiveExtension(fileName: string): string {
   const withoutSplit = /\.\d{3}$/.test(fileName) ? fileName.slice(0, -4) : fileName;
   const lower = withoutSplit.toLowerCase();
-  for (const ext of ['.tar.gz', '.tar.bz2', '.tar.xz', '.tar.zst', '.tgz', '.tbz2', '.txz', '.tzst', '.zip', '.7z', '.rar', '.tar', '.gz', '.bz2', '.xz', '.zst', '.lz4']) {
+  if (lower.endsWith('.rar')) {
+    const rarStem = withoutSplit.slice(0, -4);
+    const partMatch = /\.part\d+$/i.exec(rarStem);
+    if (partMatch && partMatch.index > 0) {
+      return rarStem.slice(0, partMatch.index) || 'arsip';
+    }
+    return rarStem || 'arsip';
+  }
+  if (/\.r\d{2}$/i.test(lower)) {
+    return withoutSplit.slice(0, -4) || 'arsip';
+  }
+  for (const ext of ['.tar.gz', '.tar.bz2', '.tar.xz', '.tar.zst', '.tgz', '.tbz2', '.txz', '.tzst', '.zip', '.7zip', '.7z', '.rar', '.tar', '.asar', '.iso', '.gz', '.bz2', '.xz', '.zst', '.lz4']) {
     if (lower.endsWith(ext)) {
       return withoutSplit.slice(0, withoutSplit.length - ext.length) || 'arsip';
     }
@@ -118,9 +133,13 @@ export function isArchiveFileName(name: string): boolean {
   if (/\.\d{3}$/.test(lower)) {
     return isArchiveFileName(lower.slice(0, -4));
   }
+  if (/\.r\d{2}$/.test(lower)) {
+    return true;
+  }
   return [
     '.zip',
     '.7z',
+    '.7zip',
     '.rar',
     '.tar',
     '.tar.gz',
@@ -136,5 +155,34 @@ export function isArchiveFileName(name: string): boolean {
     '.xz',
     '.zst',
     '.lz4',
+    '.asar',
+    '.iso',
   ].some((ext) => lower.endsWith(ext));
+}
+
+const RISKY_EXECUTABLE_EXTENSIONS = [
+  '.exe',
+  '.msi',
+  '.bat',
+  '.cmd',
+  '.ps1',
+  '.vbs',
+  '.vbe',
+  '.js',
+  '.jse',
+  '.wsf',
+  '.wsh',
+  '.scr',
+  '.com',
+  '.pif',
+  '.hta',
+  '.lnk',
+  '.reg',
+  '.dll',
+];
+
+/// [OPTIMASI-12] Detects potentially risky Windows executable/script entries for MoTW safety warnings.
+export function isExecutableEntryName(name: string): boolean {
+  const lower = name.trim().toLowerCase();
+  return RISKY_EXECUTABLE_EXTENSIONS.some((ext) => lower.endsWith(ext));
 }

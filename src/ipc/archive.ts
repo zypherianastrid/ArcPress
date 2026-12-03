@@ -3,6 +3,14 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 export type { AppMeta } from './bindings/AppMeta';
 export type { ArchiveEntryInfo } from './bindings/ArchiveEntryInfo';
 export type { ArchiveFormatKind } from './bindings/ArchiveFormatKind';
+export type {
+  BackupRunResult,
+  Ed25519KeyPairResult,
+  Ed25519SignResult,
+  Ed25519VerifyResult,
+  UpdateVerifyResult,
+} from './bindings/Sprint4Security';
+export type { BatchChecksumEntry } from './bindings/BatchChecksumEntry';
 export type { BenchmarkEntry } from './bindings/BenchmarkEntry';
 export type { ChecksumResult } from './bindings/ChecksumResult';
 export type { CompressionMethod } from './bindings/CompressionMethod';
@@ -20,11 +28,28 @@ export type { JobProgressEvent } from './bindings/JobProgressEvent';
 export type { JobSnapshot } from './bindings/JobSnapshot';
 export type { JobStatus } from './bindings/JobStatus';
 export type { PreviewKind } from './bindings/PreviewKind';
+export type { GpuAccelerationPolicy } from './bindings/GpuAccelerationPolicy';
+export type { GpuBackendKind } from './bindings/GpuBackendKind';
+export type { GpuCapabilitiesReport } from './bindings/GpuCapabilitiesReport';
+export type { GpuComputeBenchmarkResult } from './bindings/GpuComputeBenchmarkResult';
+export type { GpuDeviceInfo } from './bindings/GpuDeviceInfo';
+export type { HybridWorkloadDecision } from './bindings/HybridWorkloadDecision';
+export type { PerfHardwareProfile } from './bindings/PerfHardwareProfile';
+export type { ProcessingEngineMode } from './bindings/ProcessingEngineMode';
 export type { SecurityLimits } from './bindings/SecurityLimits';
+export type { StorageMediaKind } from './bindings/StorageMediaKind';
 export type { TestResult } from './bindings/TestResult';
 
 import type { ArchiveEntryInfo } from './bindings/ArchiveEntryInfo';
 import type { ArchiveFormatKind } from './bindings/ArchiveFormatKind';
+import type {
+  BackupRunResult,
+  Ed25519KeyPairResult,
+  Ed25519SignResult,
+  Ed25519VerifyResult,
+  UpdateVerifyResult,
+} from './bindings/Sprint4Security';
+import type { BatchChecksumEntry } from './bindings/BatchChecksumEntry';
 import type { BenchmarkEntry } from './bindings/BenchmarkEntry';
 import type { ChecksumResult } from './bindings/ChecksumResult';
 import type { CreateArchiveOptions } from './bindings/CreateArchiveOptions';
@@ -33,6 +58,10 @@ import type { EstimateResult } from './bindings/EstimateResult';
 import type { ExtractArchiveOptions } from './bindings/ExtractArchiveOptions';
 import type { JobProgressEvent } from './bindings/JobProgressEvent';
 import type { JobSnapshot } from './bindings/JobSnapshot';
+import type { GpuAccelerationPolicy } from './bindings/GpuAccelerationPolicy';
+import type { GpuCapabilitiesReport } from './bindings/GpuCapabilitiesReport';
+import type { GpuComputeBenchmarkResult } from './bindings/GpuComputeBenchmarkResult';
+import type { PerfHardwareProfile } from './bindings/PerfHardwareProfile';
 import type { SecurityLimits } from './bindings/SecurityLimits';
 
 export const DEFAULT_SECURITY_LIMITS: SecurityLimits = {
@@ -186,6 +215,32 @@ export async function computeChecksum(
   });
 }
 
+export async function saveSha256ChecksumFile(filePath: string): Promise<string> {
+  return invoke<string>('save_sha256_checksum_file', { filePath });
+}
+
+export async function verifyChecksumManifest(
+  manifestPath: string,
+  baseDir?: string
+): Promise<BatchChecksumEntry[]> {
+  return invoke<BatchChecksumEntry[]>('verify_checksum_manifest_cmd', {
+    manifestPath,
+    baseDir: baseDir ?? null,
+  });
+}
+
+export async function saveHistoryCsv(outputPath: string, csvContent: string): Promise<string> {
+  return invoke<string>('save_history_csv', { outputPath, csvContent });
+}
+
+export async function getArchiveComment(archivePath: string): Promise<string | null> {
+  return invoke<string | null>('get_archive_comment', { archivePath });
+}
+
+export async function setArchiveComment(archivePath: string, comment: string): Promise<void> {
+  return invoke<void>('set_archive_comment', { archivePath, comment });
+}
+
 export async function convertArchiveJob(
   params: {
     sourcePath: string;
@@ -229,5 +284,99 @@ export async function benchmarkCompression(
 ): Promise<BenchmarkEntry[]> {
   return invoke<BenchmarkEntry[]>('benchmark_compression', {
     samplePath: samplePath ?? null,
+  });
+}
+
+export async function getPerfHardwareProfile(
+  samplePath?: string
+): Promise<PerfHardwareProfile> {
+  return invoke<PerfHardwareProfile>('get_perf_hardware_profile', {
+    samplePath: samplePath ?? null,
+  });
+}
+
+export async function getGpuCapabilities(): Promise<GpuCapabilitiesReport> {
+  return invoke<GpuCapabilitiesReport>('get_gpu_capabilities');
+}
+
+export async function runGpuComputeBenchmark(): Promise<GpuComputeBenchmarkResult> {
+  return invoke<GpuComputeBenchmarkResult>('run_gpu_compute_benchmark');
+}
+
+export async function setGpuAccelerationPolicy(
+  policy: GpuAccelerationPolicy
+): Promise<GpuAccelerationPolicy> {
+  return invoke<GpuAccelerationPolicy>('set_gpu_acceleration_policy', { policy });
+}
+
+export async function generateEd25519Keypair(): Promise<Ed25519KeyPairResult> {
+  return invoke<Ed25519KeyPairResult>('generate_ed25519_keypair');
+}
+
+export async function signArchiveEd25519(
+  filePath: string,
+  secretKeyHex: string
+): Promise<Ed25519SignResult> {
+  return invoke<Ed25519SignResult>('sign_archive_ed25519', {
+    filePath,
+    secretKeyHex,
+  });
+}
+
+export async function verifyArchiveEd25519(
+  filePath: string,
+  signaturePath: string,
+  publicKeyHex?: string
+): Promise<Ed25519VerifyResult> {
+  return invoke<Ed25519VerifyResult>('verify_archive_ed25519', {
+    filePath,
+    signaturePath,
+    publicKeyHex: publicKeyHex ?? null,
+  });
+}
+
+export async function cascadeVaultEncrypt(
+  inputPath: string,
+  outputPath: string,
+  password: string
+): Promise<string> {
+  return invoke<string>('cascade_vault_encrypt', {
+    inputPath,
+    outputPath,
+    password,
+  });
+}
+
+export async function cascadeVaultDecrypt(
+  vaultPath: string,
+  outputPath: string,
+  password: string
+): Promise<string> {
+  return invoke<string>('cascade_vault_decrypt', {
+    vaultPath,
+    outputPath,
+    password,
+  });
+}
+
+export async function runBackupProfile(params: {
+  name: string;
+  sources: string[];
+  outputDir: string;
+  format: ArchiveFormatKind;
+  retentionCount: number;
+}): Promise<BackupRunResult> {
+  return invoke<BackupRunResult>('run_backup_profile', params);
+}
+
+export async function verifyUpdateManifest(
+  currentVersion: string,
+  manifestJson: string,
+  trustedPublicKeyHex?: string
+): Promise<UpdateVerifyResult> {
+  return invoke<UpdateVerifyResult>('verify_update_manifest', {
+    currentVersion,
+    manifestJson,
+    trustedPublicKeyHex: trustedPublicKeyHex ?? null,
   });
 }

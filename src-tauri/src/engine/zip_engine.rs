@@ -1,17 +1,22 @@
+use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{BufReader, BufWriter, Read, Write};
+use std::io::{BufReader, BufWriter, Cursor, Read, Seek, SeekFrom, Write};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod as ZipCompression, ZipArchive, ZipWriter};
 
 use crate::engine::io_helpers::{
-    collect_source_files, resolve_conflict_path, stream_copy_guarded, AtomicOutputFile,
+    collect_source_files, resolve_conflict_path, stream_copy_guarded, stream_copy_guarded_with_buf,
+    AtomicOutputFile, FastExtractFile,
 };
+use crate::engine::perf::{self, DirCache};
 use crate::engine::split_volume::{is_split_volume_path, split_file_into_volumes, MultiVolumeReader};
 use crate::engine::{
-    apply_mtime, build_entry_preview, matches_selected, path_to_forward_slash,
-    remove_sources_if_requested, ArchiveEntryInfo, ArchiveFormat, ArchiveFormatKind,
+    apply_mtime, apply_zone_identifier, build_entry_preview, is_image_extension,
+    matches_selected, path_to_forward_slash, read_archive_zone_id, remove_sources_if_requested,
+    resolve_smart_extract_root, ArchiveEntryInfo, ArchiveFormat, ArchiveFormatKind,
     CompressionMethod, CreateArchiveOptions, CreateResult, EntryPreview, ExtractArchiveOptions,
     ExtractResult, PreviewKind, TestResult, PREVIEW_IMAGE_LIMIT, PREVIEW_TEXT_LIMIT,
 };
@@ -70,6 +75,47 @@ fn zip_datetime_to_unix(dt: Option<zip::DateTime>) -> Option<i64> {
     )
 }
 
+impl ZipEngine {
+    /// [OPTIMASI-14] Updates the central-directory comment of an existing ZIP archive atomically.
+    pub fn set_zip_comment(archive_path: &Path, comment: &str) -> Result<(), ArchiveError> {
+        if is_split_volume_path(archive_path) {
+            return Err(ArchiveError::UnsupportedFormat(
+                "Editing split multi-volume archives is not supported".into(),
+            ));
+        }
+        if comment.len() > 65_535 {
+            return Err(ArchiveError::Internal(
+                "ZIP comment cannot exceed 65,535 bytes".into(),
+            ));
+        }
+
+        let src_file = File::open(archive_path)?;
+        let mut archive = ZipArchive::new(BufReader::new(src_file))
+            .map_err(|e| ArchiveError::IntegrityFailed(e.to_string()))?;
+
+        let (atomic, out_file) = AtomicOutputFile::create(archive_path)?;
+        let mut writer = ZipWriter::new(BufWriter::new(out_file));
+        writer.set_comment(comment);
+
+        for i in 0..archive.len() {
+            let entry = archive
+                .by_index_raw(i)
+                .map_err(|e| ArchiveError::IntegrityFailed(e.to_string()))?;
+            writer
+                .raw_copy_file(entry)
+                .map_err(|e| ArchiveError::Internal(e.to_string()))?;
+        }
+
+        let inner = writer
+            .finish()
+            .map_err(|e| ArchiveError::Internal(e.to_string()))?;
+        drop(inner);
+        drop(archive);
+        atomic.commit()?;
+        Ok(())
+    }
+}
+
 impl ArchiveFormat for ZipEngine {
     fn kind(&self) -> ArchiveFormatKind {
         ArchiveFormatKind::Zip
@@ -104,6 +150,7 @@ impl ArchiveFormat for ZipEngine {
 
             let size = entry.size();
             let csize = entry.compressed_size();
+            guard.record_bytes(size)?;
             let ratio_percent = if size > 0 {
                 ((1.0 - (csize as f64 / size as f64)) * 100.0).clamp(0.0, 99.9)
             } else {
@@ -141,12 +188,12 @@ impl ArchiveFormat for ZipEngine {
 
         let out_path = Path::new(&opts.output_path);
         let (atomic, file) = AtomicOutputFile::create(out_path)?;
-        let mut zip = ZipWriter::new(BufWriter::new(file));
+        let mut zip = ZipWriter::new(BufWriter::with_capacity(2 * 1024 * 1024, file));
 
         let zip_method = map_zip_method(opts.method, opts.level);
-        let mut options = SimpleFileOptions::default().compression_method(zip_method);
+        let mut base_options = SimpleFileOptions::default().compression_method(zip_method);
         if zip_method != ZipCompression::Stored {
-            options = options.compression_level(Some(opts.level.clamp(1, 9) as i64));
+            base_options = base_options.compression_level(Some(opts.level.clamp(1, 9) as i64));
         }
         let pw_secret = opts
             .password
@@ -154,36 +201,246 @@ impl ArchiveFormat for ZipEngine {
             .filter(|s| !s.is_empty())
             .map(|s| SecretString::new(s.clone()));
         if let Some(pw) = &pw_secret {
-            options = options.with_aes_encryption(zip::AesMode::Aes256, pw.expose());
+            base_options = base_options.with_aes_encryption(zip::AesMode::Aes256, pw.expose());
+        }
+        let store_options = SimpleFileOptions::default().compression_method(ZipCompression::Stored);
+        let store_options = if let Some(pw) = &pw_secret {
+            store_options.with_aes_encryption(zip::AesMode::Aes256, pw.expose())
+        } else {
+            store_options
+        };
+
+        // [OPTIMASI-PERF] Section 8 Smart Adaptive Incompressible Auto-Store scan
+        let mut store_flags = vec![false; items.len()];
+        let mut comp_indices = Vec::new();
+        let mut comp_bytes = 0u64;
+        if zip_method != ZipCompression::Stored {
+            for (idx, item) in items.iter().enumerate() {
+                if !item.is_dir {
+                    if perf::should_store_incompressible(&item.abs_path, item.size) {
+                        store_flags[idx] = true;
+                    } else {
+                        comp_indices.push(idx);
+                        comp_bytes = comp_bytes.saturating_add(item.size);
+                    }
+                }
+            }
         }
 
-        let mut processed = 0u64;
+        let workers = perf::resolve_worker_threads(opts.threads);
         let mut entries_written = 0usize;
 
-        for item in &items {
-            ctx.check_point()?;
-            let entry_name = path_to_forward_slash(&item.rel_path);
-            if item.is_dir {
-                zip.add_directory(format!("{entry_name}/"), options)
+        enum ParallelZipShard {
+            Memory(Vec<u8>),
+            Temp(File),
+        }
+
+        // [OPTIMASI-PERF] Section 4 & 5: Parallel multi-worker bounded pipeline with raw_copy_file merge
+        if workers > 1 && comp_indices.len() >= 2 && comp_bytes >= 256 * 1024 {
+            let next_task = AtomicUsize::new(0);
+            let abort_flag = AtomicBool::new(false);
+            let processed_atomic = AtomicU64::new(0);
+            let (res_tx, res_rx) =
+                crossbeam_channel::bounded::<(usize, Result<ParallelZipShard, ArchiveError>)>(
+                    workers * 2,
+                );
+
+            let merge_res: Result<(), ArchiveError> = std::thread::scope(|scope| {
+                for _ in 0..workers {
+                    let tx = res_tx.clone();
+                    let items_ref = &items;
+                    let comp_ref = &comp_indices;
+                    let next_ref = &next_task;
+                    let abort_ref = &abort_flag;
+                    let proc_ref = &processed_atomic;
+                    scope.spawn(move || {
+                        let mut copy_buf = vec![0u8; 512 * 1024];
+                        loop {
+                            if abort_ref.load(Ordering::Acquire) || ctx.is_cancelled() {
+                                break;
+                            }
+                            let pos = next_ref.fetch_add(1, Ordering::AcqRel);
+                            let Some(&item_idx) = comp_ref.get(pos) else {
+                                break;
+                            };
+                            let item = &items_ref[item_idx];
+                            let entry_name = path_to_forward_slash(&item.rel_path);
+
+                            let work_res = (|| -> Result<ParallelZipShard, ArchiveError> {
+                                ctx.check_point()?;
+                                let mut src = perf::open_sequential_read(&item.abs_path)?;
+                                let mut dummy_acc = 0u64;
+                                if item.size <= 4 * 1024 * 1024 {
+                                    let cap = (item.size as usize).saturating_add(256);
+                                    let mut zw = ZipWriter::new(Cursor::new(Vec::with_capacity(cap)));
+                                    zw.start_file(&entry_name, base_options)
+                                        .map_err(|e| ArchiveError::Internal(e.to_string()))?;
+                                    stream_copy_guarded_with_buf(
+                                        &mut src,
+                                        Some(&mut zw),
+                                        None,
+                                        ctx,
+                                        &mut dummy_acc,
+                                        total_bytes,
+                                        &entry_name,
+                                        &mut copy_buf,
+                                    )?;
+                                    let cursor = zw
+                                        .finish()
+                                        .map_err(|e| ArchiveError::Internal(e.to_string()))?;
+                                    let done = proc_ref.fetch_add(dummy_acc, Ordering::Relaxed)
+                                        + dummy_acc;
+                                    ctx.report_progress(done, total_bytes, Some(&entry_name));
+                                    Ok(ParallelZipShard::Memory(cursor.into_inner()))
+                                } else {
+                                    let tmp = tempfile::tempfile()?;
+                                    let mut zw =
+                                        ZipWriter::new(BufWriter::with_capacity(512 * 1024, tmp));
+                                    zw.start_file(&entry_name, base_options)
+                                        .map_err(|e| ArchiveError::Internal(e.to_string()))?;
+                                    stream_copy_guarded_with_buf(
+                                        &mut src,
+                                        Some(&mut zw),
+                                        None,
+                                        ctx,
+                                        &mut dummy_acc,
+                                        total_bytes,
+                                        &entry_name,
+                                        &mut copy_buf,
+                                    )?;
+                                    let bw = zw
+                                        .finish()
+                                        .map_err(|e| ArchiveError::Internal(e.to_string()))?;
+                                    let mut f = bw.into_inner().map_err(|e| {
+                                        ArchiveError::Io(std::io::Error::other(e.to_string()))
+                                    })?;
+                                    f.seek(SeekFrom::Start(0))?;
+                                    let done = proc_ref.fetch_add(dummy_acc, Ordering::Relaxed)
+                                        + dummy_acc;
+                                    ctx.report_progress(done, total_bytes, Some(&entry_name));
+                                    Ok(ParallelZipShard::Temp(f))
+                                }
+                            })();
+
+                            if work_res.is_err() {
+                                abort_ref.store(true, Ordering::Release);
+                            }
+                            if tx.send((item_idx, work_res)).is_err() {
+                                break;
+                            }
+                        }
+                    });
+                }
+                drop(res_tx);
+
+                let mut pending: BTreeMap<usize, ParallelZipShard> = BTreeMap::new();
+                let mut local_buf = vec![0u8; 512 * 1024];
+
+                for (idx, item) in items.iter().enumerate() {
+                    ctx.check_point()?;
+                    let entry_name = path_to_forward_slash(&item.rel_path);
+                    if item.is_dir {
+                        zip.add_directory(format!("{entry_name}/"), base_options)
+                            .map_err(|e| ArchiveError::Internal(e.to_string()))?;
+                        entries_written += 1;
+                        continue;
+                    }
+
+                    if zip_method == ZipCompression::Stored || store_flags[idx] {
+                        zip.start_file(&entry_name, store_options)
+                            .map_err(|e| ArchiveError::Internal(e.to_string()))?;
+                        let mut src = perf::open_sequential_read(&item.abs_path)?;
+                        let mut dummy_acc = 0u64;
+                        stream_copy_guarded_with_buf(
+                            &mut src,
+                            Some(&mut zip),
+                            None,
+                            ctx,
+                            &mut dummy_acc,
+                            total_bytes,
+                            &entry_name,
+                            &mut local_buf,
+                        )?;
+                        let done =
+                            processed_atomic.fetch_add(dummy_acc, Ordering::Relaxed) + dummy_acc;
+                        ctx.report_progress(done, total_bytes, Some(&entry_name));
+                        entries_written += 1;
+                        continue;
+                    }
+
+                    let shard = loop {
+                        if let Some(ready) = pending.remove(&idx) {
+                            break ready;
+                        }
+                        let (done_idx, res) = res_rx.recv().map_err(|_| {
+                            ArchiveError::Internal("Parallel ZIP worker terminated early".into())
+                        })?;
+                        let shard = match res {
+                            Ok(s) => s,
+                            Err(e) => {
+                                abort_flag.store(true, Ordering::Release);
+                                return Err(e);
+                            }
+                        };
+                        if done_idx == idx {
+                            break shard;
+                        }
+                        pending.insert(done_idx, shard);
+                    };
+
+                    match shard {
+                        ParallelZipShard::Memory(bytes) => {
+                            let mut sub = ZipArchive::new(Cursor::new(bytes)).map_err(map_zip_err)?;
+                            let raw_entry = sub.by_index_raw(0).map_err(map_zip_err)?;
+                            zip.raw_copy_file(raw_entry)
+                                .map_err(|e| ArchiveError::Internal(e.to_string()))?;
+                        }
+                        ParallelZipShard::Temp(tmp_file) => {
+                            let mut sub =
+                                ZipArchive::new(BufReader::with_capacity(512 * 1024, tmp_file))
+                                    .map_err(map_zip_err)?;
+                            let raw_entry = sub.by_index_raw(0).map_err(map_zip_err)?;
+                            zip.raw_copy_file(raw_entry)
+                                .map_err(|e| ArchiveError::Internal(e.to_string()))?;
+                        }
+                    }
+                    entries_written += 1;
+                }
+                Ok(())
+            });
+            merge_res?;
+        } else {
+            let mut processed = 0u64;
+            for (idx, item) in items.iter().enumerate() {
+                ctx.check_point()?;
+                let entry_name = path_to_forward_slash(&item.rel_path);
+                if item.is_dir {
+                    zip.add_directory(format!("{entry_name}/"), base_options)
+                        .map_err(|e| ArchiveError::Internal(e.to_string()))?;
+                    entries_written += 1;
+                    continue;
+                }
+
+                let entry_opts = if store_flags[idx] {
+                    store_options
+                } else {
+                    base_options
+                };
+                zip.start_file(&entry_name, entry_opts)
                     .map_err(|e| ArchiveError::Internal(e.to_string()))?;
+
+                let mut src = perf::open_sequential_read(&item.abs_path)?;
+                stream_copy_guarded(
+                    &mut src,
+                    Some(&mut zip),
+                    None,
+                    ctx,
+                    &mut processed,
+                    total_bytes,
+                    &entry_name,
+                )?;
                 entries_written += 1;
-                continue;
             }
-
-            zip.start_file(&entry_name, options)
-                .map_err(|e| ArchiveError::Internal(e.to_string()))?;
-
-            let mut src = File::open(&item.abs_path)?;
-            stream_copy_guarded(
-                &mut src,
-                Some(&mut zip),
-                None,
-                ctx,
-                &mut processed,
-                total_bytes,
-                &entry_name,
-            )?;
-            entries_written += 1;
         }
 
         let buf_writer = zip
@@ -215,12 +472,18 @@ impl ArchiveFormat for ZipEngine {
         ctx: &JobContext,
     ) -> Result<ExtractResult, ArchiveError> {
         let archive_path = Path::new(&opts.archive_path);
-        let dest_root = Path::new(&opts.output_dir);
-        fs::create_dir_all(dest_root)?;
+        let base_dest = Path::new(&opts.output_dir);
+        fs::create_dir_all(base_dest)?;
 
         let mv = MultiVolumeReader::open(archive_path)?;
         let archive_bytes = mv.total_len();
-        let mut archive = ZipArchive::new(BufReader::new(mv)).map_err(map_zip_err)?;
+        let mut archive =
+            ZipArchive::new(BufReader::with_capacity(1024 * 1024, mv)).map_err(map_zip_err)?;
+        let zone_id = if opts.preserve_zone_id {
+            read_archive_zone_id(archive_path)
+        } else {
+            None
+        };
 
         let pw_secret = opts
             .password
@@ -230,11 +493,24 @@ impl ArchiveFormat for ZipEngine {
 
         let mut guard = BombGuard::new(opts.limits.clone(), archive_bytes);
         let mut total_declared: u64 = 0;
+        let mut raw_paths = Vec::with_capacity(archive.len());
         for i in 0..archive.len() {
             if let Ok(entry) = archive.by_index_raw(i) {
                 total_declared = total_declared.saturating_add(entry.size());
+                raw_paths.push(entry.name().to_string());
             }
         }
+        // [OPTIMASI-NANAZIP] Smart Extraction (-sps) & Eliminate Duplicate Root Folder
+        let (dest_root, strip_root) = resolve_smart_extract_root(
+            archive_path,
+            base_dest,
+            &raw_paths,
+            opts.smart_extract,
+            opts.eliminate_dup_root,
+        );
+        fs::create_dir_all(&dest_root)?;
+        let mut dir_cache = DirCache::default();
+        let _ = dir_cache.ensure_dir(&dest_root);
 
         let mut processed = 0u64;
         let mut extracted_count = 0usize;
@@ -271,16 +547,25 @@ impl ArchiveFormat for ZipEngine {
                 continue;
             }
 
-            let safe_target = resolve_safe_destination(dest_root, &clean_rel)?;
+            let adjusted_rel = if let Some(ref prefix) = strip_root {
+                if let Some(stripped) = rel_str.strip_prefix(prefix) {
+                    if stripped.is_empty() {
+                        continue;
+                    }
+                    sanitize_entry_path(stripped)?
+                } else {
+                    clean_rel.clone()
+                }
+            } else {
+                clean_rel.clone()
+            };
+
+            let safe_target = resolve_safe_destination(&dest_root, &adjusted_rel)?;
 
             if entry.is_dir() {
-                fs::create_dir_all(&safe_target)?;
+                dir_cache.ensure_dir(&safe_target)?;
                 extracted_count += 1;
                 continue;
-            }
-
-            if let Some(parent) = safe_target.parent() {
-                fs::create_dir_all(parent)?;
             }
 
             let Some(final_target) = resolve_conflict_path(&safe_target, opts.conflict_policy)? else {
@@ -288,8 +573,10 @@ impl ArchiveFormat for ZipEngine {
             };
 
             let mtime = zip_datetime_to_unix(entry.last_modified());
-            let (atomic, mut out_file) = AtomicOutputFile::create(&final_target)?;
-            stream_copy_guarded(
+            let expected_size = entry.size();
+            let (fast_out, mut out_file) =
+                FastExtractFile::create(&final_target, expected_size, &mut dir_cache)?;
+            let (written, _) = stream_copy_guarded(
                 &mut entry,
                 Some(&mut out_file),
                 Some(&mut guard),
@@ -299,9 +586,11 @@ impl ArchiveFormat for ZipEngine {
                 &rel_str,
             )?;
             out_file.flush()?;
+            fast_out.ensure_final_len(&out_file, written)?;
             drop(out_file);
-            let committed = atomic.commit()?;
+            let committed = fast_out.commit()?;
 
+            apply_zone_identifier(&committed, zone_id.as_deref());
             if opts.preserve_timestamps {
                 apply_mtime(&committed, mtime);
             }
@@ -400,17 +689,35 @@ impl ArchiveFormat for ZipEngine {
 
         let mut guard = BombGuard::new(limits.clone(), archive_bytes);
         let lower = target_clean.to_lowercase();
-        let is_img = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".bmp"]
-            .iter()
-            .any(|ext| lower.ends_with(ext));
+        let is_img = is_image_extension(&lower);
         let cap = if is_img { PREVIEW_IMAGE_LIMIT } else { PREVIEW_TEXT_LIMIT };
 
+        // [OPTIMASI-07] Scan metadata first using by_index_raw so we only decrypt/open the exact matching entry
+        let mut match_info: Option<(usize, bool, u64)> = None;
         for i in 0..archive.len() {
             guard.record_entry()?;
-            let is_encrypted = archive
+            let raw = archive
                 .by_index_raw(i)
-                .map(|e| e.encrypted())
-                .unwrap_or(false);
+                .map_err(|e| ArchiveError::IntegrityFailed(e.to_string()))?;
+            let clean = sanitize_entry_path(raw.name())?;
+            let rel = path_to_forward_slash(&clean);
+            if rel == target_clean && !raw.is_dir() {
+                match_info = Some((i, raw.encrypted(), raw.size()));
+                break;
+            }
+        }
+
+        if let Some((i, is_encrypted, declared_size)) = match_info {
+            if is_img && declared_size > PREVIEW_IMAGE_LIMIT as u64 {
+                return Ok(EntryPreview {
+                    path: target_clean,
+                    kind: PreviewKind::BinaryTooLarge,
+                    mime_type: "application/octet-stream".into(),
+                    text_content: None,
+                    base64_data: None,
+                    truncated: false,
+                });
+            }
             let mut entry = if is_encrypted {
                 let Some(pw) = password.filter(|p| !p.is_empty()) else {
                     return Err(ArchiveError::WrongPassword);
@@ -421,23 +728,8 @@ impl ArchiveFormat for ZipEngine {
             } else {
                 archive.by_index(i).map_err(map_zip_err)?
             };
-            let clean = sanitize_entry_path(entry.name())?;
-            let rel = path_to_forward_slash(&clean);
-            if rel != target_clean || entry.is_dir() {
-                continue;
-            }
-            if is_img && entry.size() > PREVIEW_IMAGE_LIMIT as u64 {
-                return Ok(EntryPreview {
-                    path: rel,
-                    kind: PreviewKind::BinaryTooLarge,
-                    mime_type: "application/octet-stream".into(),
-                    text_content: None,
-                    base64_data: None,
-                    truncated: false,
-                });
-            }
 
-            let mut buf = Vec::with_capacity((entry.size() as usize).min(cap));
+            let mut buf = Vec::with_capacity((declared_size as usize).min(cap));
             let mut limited = (&mut entry).take((cap + 1) as u64);
             limited.read_to_end(&mut buf)?;
             let truncated = buf.len() > cap;
@@ -445,7 +737,7 @@ impl ArchiveFormat for ZipEngine {
                 buf.truncate(cap);
             }
             guard.record_bytes(buf.len() as u64)?;
-            return Ok(build_entry_preview(&rel, &buf, truncated));
+            return Ok(build_entry_preview(&target_clean, &buf, truncated));
         }
 
         Err(ArchiveError::InvalidPath(format!(
@@ -504,7 +796,7 @@ impl ArchiveFormat for ZipEngine {
                 writer
                     .start_file(&entry_name, options)
                     .map_err(|e| ArchiveError::Internal(e.to_string()))?;
-                let mut f = File::open(&item.abs_path)?;
+                let mut f = BufReader::new(File::open(&item.abs_path)?);
                 std::io::copy(&mut f, &mut writer)?;
             }
         }
@@ -525,6 +817,11 @@ impl ArchiveFormat for ZipEngine {
         new_path: &str,
         _password: Option<&SecretString>,
     ) -> Result<(), ArchiveError> {
+        if is_split_volume_path(archive_path) {
+            return Err(ArchiveError::UnsupportedFormat(
+                "Editing split multi-volume archives is not supported".into(),
+            ));
+        }
         let old_clean = path_to_forward_slash(&sanitize_entry_path(old_path)?);
         let new_clean = path_to_forward_slash(&sanitize_entry_path(new_path)?);
 
@@ -591,6 +888,11 @@ impl ArchiveFormat for ZipEngine {
         entry_paths: &[String],
         _password: Option<&SecretString>,
     ) -> Result<(), ArchiveError> {
+        if is_split_volume_path(archive_path) {
+            return Err(ArchiveError::UnsupportedFormat(
+                "Editing split multi-volume archives is not supported".into(),
+            ));
+        }
         let mut targets = Vec::with_capacity(entry_paths.len());
         for p in entry_paths {
             targets.push(path_to_forward_slash(&sanitize_entry_path(p)?));
@@ -700,6 +1002,7 @@ mod tests {
                     preserve_timestamps: true,
                     limits: SecurityLimits::default(),
                     password: None,
+                    ..ExtractArchiveOptions::default()
                 },
                 &noop_ctx(JobKind::Extract),
             )
@@ -735,6 +1038,7 @@ mod tests {
                 preserve_timestamps: false,
                 limits: SecurityLimits::default(),
                 password: None,
+                ..ExtractArchiveOptions::default()
             },
             &noop_ctx(JobKind::Extract),
         );
@@ -830,6 +1134,7 @@ mod tests {
                     preserve_timestamps: true,
                     limits: SecurityLimits::default(),
                     password: None,
+                    ..ExtractArchiveOptions::default()
                 },
                 &noop_ctx(JobKind::Extract),
             )
@@ -952,6 +1257,7 @@ mod tests {
                     preserve_timestamps: true,
                     limits: SecurityLimits::default(),
                     password: None,
+                    ..ExtractArchiveOptions::default()
                 },
                 &noop_ctx(JobKind::Extract),
             ),
@@ -969,6 +1275,7 @@ mod tests {
                     preserve_timestamps: true,
                     limits: SecurityLimits::default(),
                     password: Some("ZipPass#123".into()),
+                    ..ExtractArchiveOptions::default()
                 },
                 &noop_ctx(JobKind::Extract),
             )
@@ -976,6 +1283,45 @@ mod tests {
         assert_eq!(
             fs::read(out.join("secret.txt")).unwrap(),
             b"Encrypted ZIP AES-256 payload"
+        );
+    }
+
+    #[test]
+    fn zip_sets_and_reads_comment() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("note.txt");
+        fs::write(&src, b"sprint 2 comment payload").unwrap();
+        let archive = tmp.path().join("commented.zip");
+
+        ZipEngine
+            .create(
+                &CreateArchiveOptions {
+                    sources: vec![src.to_string_lossy().into_owned()],
+                    output_path: archive.to_string_lossy().into_owned(),
+                    format: ArchiveFormatKind::Zip,
+                    level: 5,
+                    method: CompressionMethod::Deflate,
+                    threads: 0,
+                    include_patterns: vec![],
+                    exclude_patterns: vec![],
+                    ignore_hidden: false,
+                    delete_source_after: false,
+                    password: None,
+                    encrypt_filenames: false,
+                    solid_archive: false,
+                    dictionary_size_mb: 0,
+                    split_volume_bytes: 0,
+                },
+                &noop_ctx(JobKind::Create),
+            )
+            .expect("create zip");
+
+        ZipEngine::set_zip_comment(&archive, "ArchivePeak Sprint 2 Comment").expect("set comment");
+        let file = File::open(&archive).unwrap();
+        let zr = ZipArchive::new(BufReader::new(file)).unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(zr.comment()).as_ref(),
+            "ArchivePeak Sprint 2 Comment"
         );
     }
 }

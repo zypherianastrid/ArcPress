@@ -53,7 +53,8 @@ pub fn discover_volume_parts(first_part_or_base: &Path) -> Result<Vec<PathBuf>, 
 
 /// Virtual `Read + Seek` stream spanning sequential multi-volume archive files (`.001`, `.002`, ...).
 pub struct MultiVolumeReader {
-    parts: Vec<(File, u64)>,
+    parts: Vec<(File, u64, u64)>, // (file, len, cursor)
+    ends: Vec<u64>,               // cumulative end offsets for O(log N) lookup
     total_len: u64,
     pos: u64,
 }
@@ -67,16 +68,19 @@ impl MultiVolumeReader {
         };
 
         let mut parts = Vec::with_capacity(paths.len());
+        let mut ends = Vec::with_capacity(paths.len());
         let mut total_len = 0u64;
         for p in paths {
             let f = File::open(&p)?;
             let len = f.metadata()?.len();
             total_len = total_len.saturating_add(len);
-            parts.push((f, len));
+            parts.push((f, len, 0));
+            ends.push(total_len);
         }
 
         Ok(Self {
             parts,
+            ends,
             total_len,
             pos: 0,
         })
@@ -93,20 +97,23 @@ impl Read for MultiVolumeReader {
             return Ok(0);
         }
 
-        let mut offset_acc = 0u64;
-        for (file, len) in &mut self.parts {
-            let end = offset_acc + *len;
-            if self.pos < end {
-                let local_offset = self.pos - offset_acc;
-                file.seek(SeekFrom::Start(local_offset))?;
-                let max_in_part = (*len - local_offset).min(buf.len() as u64) as usize;
-                let n = file.read(&mut buf[..max_in_part])?;
-                self.pos += n as u64;
-                return Ok(n);
-            }
-            offset_acc = end;
+        // [OPTIMASI-05] Binary search part index and avoid redundant seek syscalls during sequential reads
+        let idx = self.ends.partition_point(|&end| end <= self.pos);
+        if idx >= self.parts.len() {
+            return Ok(0);
         }
-        Ok(0)
+        let start = if idx == 0 { 0 } else { self.ends[idx - 1] };
+        let local_offset = self.pos - start;
+        let (file, len, cursor) = &mut self.parts[idx];
+        if *cursor != local_offset {
+            file.seek(SeekFrom::Start(local_offset))?;
+            *cursor = local_offset;
+        }
+        let max_in_part = (*len - local_offset).min(buf.len() as u64) as usize;
+        let n = file.read(&mut buf[..max_in_part])?;
+        *cursor += n as u64;
+        self.pos += n as u64;
+        Ok(n)
     }
 }
 
@@ -147,37 +154,48 @@ pub fn split_file_into_volumes(
         return Ok(vec![first_part]);
     }
 
-    let mut reader = File::open(source_archive)?;
+    let mut reader = io::BufReader::new(File::open(source_archive)?);
     let mut part_paths = Vec::new();
     let mut buf = [0u8; 64 * 1024];
     let mut idx = 1usize;
 
-    loop {
-        let part_path = PathBuf::from(format!("{}.{:03}", source_archive.to_string_lossy(), idx));
-        let (atomic, mut out) = AtomicOutputFile::create(&part_path)?;
-        let mut written_in_part = 0u64;
+    let write_res: Result<(), ArchiveError> = (|| {
+        loop {
+            let part_path = PathBuf::from(format!("{}.{:03}", source_archive.to_string_lossy(), idx));
+            let (atomic, mut out) = AtomicOutputFile::create(&part_path)?;
+            let mut written_in_part = 0u64;
 
-        while written_in_part < part_size_bytes {
-            let to_read = (part_size_bytes - written_in_part).min(buf.len() as u64) as usize;
-            let n = reader.read(&mut buf[..to_read])?;
-            if n == 0 {
+            while written_in_part < part_size_bytes {
+                let to_read = (part_size_bytes - written_in_part).min(buf.len() as u64) as usize;
+                let n = reader.read(&mut buf[..to_read])?;
+                if n == 0 {
+                    break;
+                }
+                out.write_all(&buf[..n])?;
+                written_in_part += n as u64;
+            }
+
+            out.flush()?;
+            drop(out);
+
+            if written_in_part == 0 {
+                drop(atomic);
                 break;
             }
-            out.write_all(&buf[..n])?;
-            written_in_part += n as u64;
+
+            let committed = atomic.commit()?;
+            part_paths.push(committed);
+            idx += 1;
         }
+        Ok(())
+    })();
 
-        out.flush()?;
-        drop(out);
-
-        if written_in_part == 0 {
-            drop(atomic);
-            break;
+    if let Err(err) = write_res {
+        // [OPTIMASI-05] Roll back already-committed partial volumes if splitting fails mid-way
+        for p in &part_paths {
+            let _ = fs::remove_file(p);
         }
-
-        let committed = atomic.commit()?;
-        part_paths.push(committed);
-        idx += 1;
+        return Err(err);
     }
 
     drop(reader);

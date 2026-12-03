@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Box } from '@/ui/primitives/Box';
 import { Text } from '@/ui/primitives/Text';
 import { Icon } from '@/ui/primitives/Icon';
@@ -51,7 +51,21 @@ export function DataTable<T>({
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
   const [scrollTop, setScrollTop] = useState(0);
+  const headerRef = useRef<HTMLElement | null>(null);
+  const viewportRef = useRef<HTMLElement | null>(null);
   const dragState = useRef<{ key: string; startX: number; startW: number; minW: number } | null>(null);
+  const resizeListenersRef = useRef<{ move: (e: MouseEvent) => void; up: () => void } | null>(null);
+
+  // [OPTIMASI-08] Clean up active column resize listeners if component unmounts mid-drag
+  useEffect(() => {
+    return () => {
+      if (resizeListenersRef.current) {
+        window.removeEventListener('mousemove', resizeListenersRef.current.move);
+        window.removeEventListener('mouseup', resizeListenersRef.current.up);
+        resizeListenersRef.current = null;
+      }
+    };
+  }, []);
 
   const sortedRows = useMemo(() => {
     if (!sortKey) return rows;
@@ -115,8 +129,10 @@ export function DataTable<T>({
       dragState.current = null;
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      resizeListenersRef.current = null;
     };
 
+    resizeListenersRef.current = { move: onMove, up: onUp };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
   };
@@ -128,9 +144,34 @@ export function DataTable<T>({
   const endIdx = Math.min(sortedRows.length, startIdx + visibleCount);
   const visibleRows = sortedRows.slice(startIdx, endIdx);
 
+  const focusTableIndex = (targetIdx: number) => {
+    if (sortedRows.length === 0) return;
+    const clamped = Math.max(0, Math.min(sortedRows.length - 1, targetIdx));
+    const targetRow = sortedRows[clamped];
+    if (targetRow) onSelectRow?.(targetRow);
+    const vp = viewportRef.current;
+    if (vp) {
+      const rowTop = clamped * rowHeight;
+      const rowBottom = rowTop + rowHeight;
+      const viewHeight = vp.clientHeight || height;
+      if (rowTop < vp.scrollTop) {
+        vp.scrollTop = rowTop;
+        setScrollTop(rowTop);
+      } else if (rowBottom > vp.scrollTop + viewHeight) {
+        const nextTop = Math.max(0, rowBottom - viewHeight);
+        vp.scrollTop = nextTop;
+        setScrollTop(nextTop);
+      }
+    }
+    window.requestAnimationFrame(() => {
+      const el = viewportRef.current?.querySelector(`[data-table-index="${clamped}"]`) as HTMLElement | null;
+      el?.focus();
+    });
+  };
+
   return (
     <Box role="table" className="ap-table-card" data-testid={testId}>
-      <Box role="row" className="ap-table-header" style={{ gridTemplateColumns }}>
+      <Box ref={headerRef} role="row" className="ap-table-header" style={{ gridTemplateColumns }}>
         {columns.map((col, idx) => {
           const isSorted = sortKey === col.key;
           return (
@@ -173,8 +214,12 @@ export function DataTable<T>({
       </Box>
 
       <ScrollArea
+        viewportRef={viewportRef}
         style={{ height: `${height}px` }}
-        onScrollViewport={(top) => setScrollTop(top)}
+        onScrollViewport={(top, left) => {
+          setScrollTop(top);
+          if (headerRef.current) headerRef.current.scrollLeft = left;
+        }}
       >
         <Box role="rowgroup" style={{ position: 'relative', height: `${totalHeight}px` }}>
           {visibleRows.map((row, offsetIdx) => {
@@ -187,6 +232,7 @@ export function DataTable<T>({
                 role="row"
                 tabIndex={0}
                 aria-selected={selected}
+                data-table-index={index}
                 data-testid={testId ? `${testId}-row-${key}` : undefined}
                 className="ap-table-row"
                 style={{
@@ -207,14 +253,16 @@ export function DataTable<T>({
                     onSelectRow?.(row);
                   } else if (e.key === 'ArrowDown') {
                     e.preventDefault();
-                    const next = sortedRows[Math.min(sortedRows.length - 1, index + 1)];
-                    if (next) onSelectRow?.(next);
-                    (e.currentTarget.nextElementSibling as HTMLElement | null)?.focus();
+                    focusTableIndex(index + 1);
                   } else if (e.key === 'ArrowUp') {
                     e.preventDefault();
-                    const prev = sortedRows[Math.max(0, index - 1)];
-                    if (prev) onSelectRow?.(prev);
-                    (e.currentTarget.previousElementSibling as HTMLElement | null)?.focus();
+                    focusTableIndex(index - 1);
+                  } else if (e.key === 'Home') {
+                    e.preventDefault();
+                    focusTableIndex(0);
+                  } else if (e.key === 'End') {
+                    e.preventDefault();
+                    focusTableIndex(sortedRows.length - 1);
                   }
                 }}
               >

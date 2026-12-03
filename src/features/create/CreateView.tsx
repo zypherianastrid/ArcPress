@@ -22,6 +22,7 @@ import {
   Switch,
   TagInput,
   Text,
+  TextField,
   useToastStore,
 } from '@/ui';
 import {
@@ -34,10 +35,12 @@ import {
   type CompressionMethod,
 } from '@/ipc/archive';
 import { copyTextToClipboard, pickFilesDialog, pickSaveArchiveDialog } from '@/ipc/dialog';
+import { inspectPathsMetadata, revealInExplorer } from '@/ipc/system';
 import { localizeError } from '@/i18n/errors';
 import { useT } from '@/i18n/strings';
 import { useAppStore } from '@/stores/useAppStore';
 import { useJobStore } from '@/stores/useJobStore';
+import { isTauriRuntime } from '@/utils/env';
 import {
   formatBytes,
   formatEta,
@@ -57,7 +60,7 @@ export interface SourceQueueItem {
 }
 
 type PrimaryFormat = 'sevenZ' | 'zip' | 'tarZst' | 'tarGz';
-type PresetKey = 'fast' | 'balanced' | 'maximum' | 'custom';
+type PresetKey = string;
 type SplitChoice = 'none' | '10m' | '100m' | '700m' | '4g';
 
 const SPLIT_BYTES: Record<SplitChoice, number> = {
@@ -68,10 +71,6 @@ const SPLIT_BYTES: Record<SplitChoice, number> = {
   '4g': 4 * 1024 * 1024 * 1024,
 };
 
-function isTauriRuntime(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
-
 function inferKindLabel(name: string): string {
   const dot = name.lastIndexOf('.');
   if (dot < 0) return 'Folder / Berkas';
@@ -79,15 +78,23 @@ function inferKindLabel(name: string): string {
 }
 
 export interface CreateViewProps {
+  active?: boolean;
   externalDroppedPaths?: string[];
   onConsumeExternalPaths?: () => void;
 }
 
-export function CreateView({ externalDroppedPaths, onConsumeExternalPaths }: CreateViewProps) {
+export function CreateView({
+  active = true,
+  externalDroppedPaths,
+  onConsumeExternalPaths,
+}: CreateViewProps) {
   const locale = useAppStore((s) => s.locale);
   const defaultPreset = useAppStore((s) => s.defaultPreset);
   const defaultThreads = useAppStore((s) => s.defaultThreads);
   const confirmDeleteOriginal = useAppStore((s) => s.confirmDeleteOriginal);
+  const customPresets = useAppStore((s) => s.customPresets);
+  const saveCustomPreset = useAppStore((s) => s.saveCustomPreset);
+  const deleteCustomPreset = useAppStore((s) => s.deleteCustomPreset);
   const t = useT(locale);
   const pushToast = useToastStore((s) => s.push);
   const upsertEvent = useJobStore((s) => s.upsertEvent);
@@ -109,6 +116,7 @@ export function CreateView({ externalDroppedPaths, onConsumeExternalPaths }: Cre
   const [splitVolume, setSplitVolume] = useState<SplitChoice>('none');
 
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [presetNameDraft, setPresetNameDraft] = useState('');
   const [includePatterns, setIncludePatterns] = useState<string[]>([]);
   const [excludePatterns, setExcludePatterns] = useState<string[]>([]);
   const [ignoreHidden, setIgnoreHidden] = useState(true);
@@ -135,6 +143,26 @@ export function CreateView({ externalDroppedPaths, onConsumeExternalPaths }: Cre
     [sources]
   );
 
+  const enrichRealMetadata = useCallback((paths: string[]) => {
+    if (!isTauriRuntime() || paths.length === 0) return;
+    void inspectPathsMetadata(paths)
+      .then((metas) => {
+        if (metas.length === 0) return;
+        const map = new Map(metas.map((m) => [m.path, m]));
+        setSources((prev) =>
+          prev.map((item) => {
+            const m = map.get(item.path);
+            return m
+              ? { ...item, name: m.name, sizeBytes: m.sizeBytes, kindLabel: m.kindLabel }
+              : item;
+          })
+        );
+      })
+      .catch(() => {
+        // Ignore metadata lookup error silently
+      });
+  }, []);
+
   const addSourceItems = useCallback(
     (incoming: SourceQueueItem[]) => {
       if (incoming.length === 0) return;
@@ -155,8 +183,9 @@ export function CreateView({ externalDroppedPaths, onConsumeExternalPaths }: Cre
         }
         return merged;
       });
+      enrichRealMetadata(incoming.map((i) => i.path));
     },
-    [format, outputEditedManually]
+    [enrichRealMetadata, format, outputEditedManually]
   );
 
   // Handle native OS drag-drop paths forwarded from AppShell
@@ -254,7 +283,13 @@ export function CreateView({ externalDroppedPaths, onConsumeExternalPaths }: Cre
 
   const applyPreset = (next: PresetKey) => {
     setPreset(next);
-    if (next === 'fast') {
+    if (next === 'store') {
+      setLevel(0);
+      setMethod('store');
+    } else if (next === 'ultra_fast') {
+      setLevel(1);
+      setMethod('zstd');
+    } else if (next === 'fast') {
       setLevel(2);
       setMethod('zstd');
     } else if (next === 'balanced') {
@@ -263,7 +298,58 @@ export function CreateView({ externalDroppedPaths, onConsumeExternalPaths }: Cre
     } else if (next === 'maximum') {
       setLevel(9);
       setMethod('zstd');
+    } else if (next === 'ultra') {
+      setLevel(9);
+      setMethod('auto');
+    } else if (next.startsWith('custom:')) {
+      const id = next.slice('custom:'.length);
+      const found = customPresets.find((p) => p.id === id);
+      if (found) {
+        setFormat(found.format as ArchiveFormatKind);
+        setLevel(found.level);
+        setMethod(found.method as CompressionMethod);
+        setSolidArchive(found.solidArchive);
+        setThreads(found.threads);
+      }
     }
+  };
+
+  // [OPTIMASI-15] Save current compression configuration as a persistent named preset
+  const handleSaveCustomPreset = () => {
+    const cleanName = presetNameDraft.trim();
+    if (!cleanName) {
+      pushToast({
+        tone: 'warning',
+        title: locale === 'en' ? 'Preset name required' : 'Nama preset wajib diisi',
+      });
+      return;
+    }
+    const saved = saveCustomPreset({
+      name: cleanName,
+      format,
+      level,
+      method,
+      solidArchive,
+      threads,
+    });
+    setPreset(`custom:${saved.id}`);
+    setPresetNameDraft('');
+    pushToast({
+      tone: 'success',
+      title: locale === 'en' ? 'Custom preset saved' : 'Preset custom tersimpan',
+      description: saved.name,
+    });
+  };
+
+  const handleDeleteCustomPreset = () => {
+    if (!preset.startsWith('custom:')) return;
+    const id = preset.slice('custom:'.length);
+    deleteCustomPreset(id);
+    applyPreset('balanced');
+    pushToast({
+      tone: 'warning',
+      title: locale === 'en' ? 'Custom preset deleted' : 'Preset custom dihapus',
+    });
   };
 
   const handlePickFiles = async () => {
@@ -420,9 +506,13 @@ export function CreateView({ externalDroppedPaths, onConsumeExternalPaths }: Cre
       return;
     }
     void executeCompression();
-  }, [sources.length, t.create.noFilesError, deleteOriginals, confirmDeleteOriginal]);
+  }, [sources.length, t.create.noFilesError, deleteOriginals, confirmDeleteOriginal, executeCompression]);
+
+  const supportsEncryption = format === 'zip' || format === 'sevenZ';
+  const isSevenZ = format === 'sevenZ';
 
   useEffect(() => {
+    if (!active) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !isRunning && !donePath) {
         e.preventDefault();
@@ -431,7 +521,7 @@ export function CreateView({ externalDroppedPaths, onConsumeExternalPaths }: Cre
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleStartClick, isRunning, donePath]);
+  }, [active, handleStartClick, isRunning, donePath]);
 
   const levelLabel =
     level === 0
@@ -629,18 +719,21 @@ export function CreateView({ externalDroppedPaths, onConsumeExternalPaths }: Cre
                 label={t.create.passwordLabel}
                 value={password}
                 onChange={setPassword}
+                disabled={!supportsEncryption}
                 data-testid="create-password"
               />
 
               <Switch
-                checked={encryptNames}
+                checked={isSevenZ ? encryptNames : false}
+                disabled={!isSevenZ}
                 onChange={setEncryptNames}
                 label={t.create.encryptNamesLabel}
                 data-testid="create-encrypt-names"
               />
 
               <Switch
-                checked={solidArchive}
+                checked={isSevenZ ? solidArchive : false}
+                disabled={!isSevenZ}
                 onChange={setSolidArchive}
                 label={t.create.solidLabel}
                 data-testid="create-solid"
@@ -699,13 +792,50 @@ export function CreateView({ externalDroppedPaths, onConsumeExternalPaths }: Cre
                     label={t.create.presetLabel}
                     value={preset}
                     onChange={applyPreset}
+                    data-testid="create-preset-select"
                     options={[
-                      { value: 'fast', label: 'Cepat' },
-                      { value: 'balanced', label: 'Seimbang (Default)' },
-                      { value: 'maximum', label: 'Maksimal' },
+                      { value: 'store', label: locale === 'en' ? 'Store (No Compression)' : 'Store (Tanpa Kompresi)' },
+                      { value: 'ultra_fast', label: locale === 'en' ? 'Ultra Fast (Zstd L1)' : 'Ultra Cepat (Zstd L1)' },
+                      { value: 'fast', label: locale === 'en' ? 'Fast' : 'Cepat' },
+                      { value: 'balanced', label: locale === 'en' ? 'Balanced (Default)' : 'Seimbang (Default)' },
+                      { value: 'maximum', label: locale === 'en' ? 'Maximum' : 'Maksimal' },
+                      { value: 'ultra', label: locale === 'en' ? 'Ultra (Max Ratio)' : 'Ultra (Rasio Maksimal)' },
                       { value: 'custom', label: 'Custom' },
+                      ...customPresets.map((p) => ({
+                        value: `custom:${p.id}`,
+                        label: p.name,
+                      })),
                     ]}
                   />
+                  <Stack direction="row" gap="8px" align="flex-end">
+                    <Box style={{ flex: 1 }}>
+                      <TextField
+                        label={locale === 'en' ? 'Save Custom Preset' : 'Simpan Preset Custom'}
+                        value={presetNameDraft}
+                        onChange={setPresetNameDraft}
+                        placeholder={locale === 'en' ? 'Preset name…' : 'Nama preset…'}
+                        data-testid="create-preset-name-input"
+                      />
+                    </Box>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={handleSaveCustomPreset}
+                      data-testid="create-preset-save-btn"
+                    >
+                      {locale === 'en' ? 'Save' : 'Simpan'}
+                    </Button>
+                    {preset.startsWith('custom:') ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={handleDeleteCustomPreset}
+                        data-testid="create-preset-delete-btn"
+                      >
+                        {locale === 'en' ? 'Delete' : 'Hapus'}
+                      </Button>
+                    ) : null}
+                  </Stack>
                   <Select
                     label="Format tambahan"
                     value={format}
@@ -718,6 +848,7 @@ export function CreateView({ externalDroppedPaths, onConsumeExternalPaths }: Cre
                       { value: 'tarBz2', label: 'TAR.BZ2' },
                       { value: 'tarXz', label: 'TAR.XZ' },
                       { value: 'tarZst', label: 'TAR.ZST' },
+                      { value: 'iso', label: 'ISO (ISO 9660 + Joliet)' },
                       { value: 'gz', label: 'GZ (Berkas tunggal)' },
                       { value: 'zst', label: 'ZST (Berkas tunggal)' },
                       { value: 'lz4', label: 'LZ4 (Berkas tunggal)' },
@@ -726,6 +857,7 @@ export function CreateView({ externalDroppedPaths, onConsumeExternalPaths }: Cre
                   <Select
                     label="Ukuran dictionary (7z)"
                     value={dictSizeMb}
+                    disabled={!isSevenZ}
                     onChange={setDictSizeMb}
                     data-testid="create-dict-size"
                     options={[
@@ -800,13 +932,16 @@ export function CreateView({ externalDroppedPaths, onConsumeExternalPaths }: Cre
                 size="sm"
                 icon="folder"
                 data-testid="create-open-folder"
-                onClick={() =>
+                onClick={() => {
+                  if (isTauriRuntime()) {
+                    void revealInExplorer(donePath);
+                  }
                   pushToast({
                     tone: 'info',
                     title: t.create.openFolder,
                     description: splitPathDirAndName(donePath).dir || donePath,
-                  })
-                }
+                  });
+                }}
               >
                 {t.create.openFolder}
               </Button>

@@ -14,7 +14,43 @@ pub fn sanitize_entry_path(raw: &str) -> Result<PathBuf, ArchiveError> {
 
     for component in candidate.components() {
         match component {
-            Component::Normal(part) => clean.push(part),
+            Component::Normal(part) => {
+                // [OPTIMASI-09] Block Windows reserved device names and trailing dots/spaces to prevent OS path anomalies
+                let s = part.to_string_lossy();
+                if s.ends_with('.') || s.ends_with(' ') {
+                    return Err(ArchiveError::InvalidPath(raw.to_string()));
+                }
+                let stem = s.split('.').next().unwrap_or("").to_ascii_uppercase();
+                let is_reserved = matches!(
+                    stem.as_str(),
+                    "CON"
+                        | "PRN"
+                        | "AUX"
+                        | "NUL"
+                        | "COM1"
+                        | "COM2"
+                        | "COM3"
+                        | "COM4"
+                        | "COM5"
+                        | "COM6"
+                        | "COM7"
+                        | "COM8"
+                        | "COM9"
+                        | "LPT1"
+                        | "LPT2"
+                        | "LPT3"
+                        | "LPT4"
+                        | "LPT5"
+                        | "LPT6"
+                        | "LPT7"
+                        | "LPT8"
+                        | "LPT9"
+                );
+                if is_reserved {
+                    return Err(ArchiveError::InvalidPath(raw.to_string()));
+                }
+                clean.push(part);
+            }
             Component::CurDir => {}
             Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
                 return Err(ArchiveError::PathTraversal(raw.to_string()));
@@ -36,6 +72,15 @@ pub fn resolve_safe_destination(dest_root: &Path, relative: &Path) -> Result<Pat
         return Err(ArchiveError::PathTraversal(
             relative.to_string_lossy().into_owned(),
         ));
+    }
+
+    // [OPTIMASI-01] Verify dest_root itself is not a symlink pointing outside intended workspace
+    if let Ok(root_meta) = std::fs::symlink_metadata(dest_root) {
+        if root_meta.file_type().is_symlink() {
+            return Err(ArchiveError::SymlinkBlocked(
+                dest_root.to_string_lossy().into_owned(),
+            ));
+        }
     }
 
     let mut current = dest_root.to_path_buf();
@@ -167,5 +212,15 @@ mod tests {
             Path::new("../sibling.txt")
         )
         .is_ok());
+    }
+
+    #[test]
+    fn blocks_windows_reserved_device_names_and_trailing_dots() {
+        for bad in ["CON", "con.txt", "sub/NUL.log", "COM1", "LPT9.dat", "foo. ", "bar."] {
+            assert!(
+                sanitize_entry_path(bad).is_err(),
+                "Expected Windows unsafe path {bad:?} to be rejected"
+            );
+        }
     }
 }

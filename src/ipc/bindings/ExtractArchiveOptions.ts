@@ -2,4 +2,4 @@
 import type { ConflictPolicy } from "./ConflictPolicy";
 import type { SecurityLimits } from "./SecurityLimits";
 
-export type ExtractArchiveOptions = { archivePath: string, outputDir: string, selectedEntries: Array<string> | null, conflictPolicy: ConflictPolicy, preserveTimestamps: boolean, limits: SecurityLimits, password: string | null, };
+export type ExtractArchiveOptions = { archivePath: string, outputDir: string, selectedEntries: Array<string> | null, conflictPolicy: ConflictPolicy, preserveTimestamps: boolean, limits: SecurityLimits, password: string | null, smartExtract: boolean, eliminateDupRoot: boolean, preserveZoneId: boolean, };

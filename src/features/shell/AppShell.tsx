@@ -1,22 +1,30 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box } from '@/ui/primitives/Box';
 import { Text } from '@/ui/primitives/Text';
 import { Icon, type IconName } from '@/ui/primitives/Icon';
+import { Skeleton } from '@/ui/feedback/Feedback';
 import { ToastViewport } from '@/ui/feedback/Toast';
 import { CommandPalette, type CommandItem } from '@/ui/overlay/Overlays';
 import { TitleBar } from '@/ui/shell/TitleBar';
 import { CreateView } from '@/features/create/CreateView';
 import { ExtractView } from '@/features/extract/ExtractView';
 import { BrowseView } from '@/features/browse/BrowseView';
+import { MiniArchiveView } from '@/features/browse/MiniArchiveView';
 import { QueueView } from '@/features/queue/QueueView';
 import { HistoryView } from '@/features/history/HistoryView';
 import { SettingsView } from '@/features/settings/SettingsView';
 import { ToolsView, type ToolsTab } from '@/features/tools/ToolsView';
-import { ShowcaseView } from '@/features/showcase/ShowcaseView';
 import { useT } from '@/i18n/strings';
 import { useAppStore, type NavSection } from '@/stores/useAppStore';
 import { useJobStore } from '@/stores/useJobStore';
+import { isTauriRuntime } from '@/utils/env';
+
+// [OPTIMASI-08] Lazy-load ShowcaseView so developer component preview is not in the initial bundle
+const ShowcaseView = lazy(() =>
+  import('@/features/showcase/ShowcaseView').then((m) => ({ default: m.ShowcaseView }))
+);
 import { subscribeNativeDragDrop } from '@/ipc/dialog';
+import { runBackupProfile } from '@/ipc/archive';
 import {
   subscribeSecondInstanceAction,
   takeStartupAction,
@@ -24,6 +32,8 @@ import {
 } from '@/ipc/system';
 import {
   closeAppWindow,
+  enterMiniWindowMode,
+  exitMiniWindowMode,
   fetchAppMeta,
   getIsWindowMaximized,
   minimizeAppWindow,
@@ -71,7 +81,17 @@ export function AppShell() {
 
   const [droppedCreatePaths, setDroppedCreatePaths] = useState<string[]>([]);
   const [droppedExtractArchive, setDroppedExtractArchive] = useState<string | null>(null);
+  const [droppedExtractMode, setDroppedExtractMode] = useState<'smart' | 'here' | 'archiveFolder' | undefined>(undefined);
   const [droppedBrowseArchive, setDroppedBrowseArchive] = useState<string | null>(null);
+  const [miniArchivePath, setMiniArchivePath] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('mini') === '1' && params.get('archive')) {
+      return params.get('archive');
+    }
+    return null;
+  });
+  const [hashTargetPath, setHashTargetPath] = useState<string | null>(null);
   const [toolsTab, setToolsTab] = useState<ToolsTab>('checksum');
 
   const t = useT(locale);
@@ -90,11 +110,25 @@ export function AppShell() {
     (action: StartupAction | null) => {
       if (!action || action.paths.length === 0) return;
       if (action.mode === 'openBrowse') {
-        setDroppedBrowseArchive(action.paths[0]!);
-        setActiveNav('browse');
-      } else if (action.mode === 'extractHere' || action.mode === 'extractTo') {
+        // [OPTIMASI-MINIWIN] Double-clicking an archive opens WinRAR-style compact Mini-Window
+        setMiniArchivePath(action.paths[0]!);
+        void enterMiniWindowMode();
+      } else if (action.mode === 'extractSmart') {
+        setDroppedExtractMode('smart');
         setDroppedExtractArchive(action.paths[0]!);
         setActiveNav('extract');
+      } else if (action.mode === 'extractHere') {
+        setDroppedExtractMode('here');
+        setDroppedExtractArchive(action.paths[0]!);
+        setActiveNav('extract');
+      } else if (action.mode === 'extractTo') {
+        setDroppedExtractMode('archiveFolder');
+        setDroppedExtractArchive(action.paths[0]!);
+        setActiveNav('extract');
+      } else if (action.mode === 'hashFile') {
+        setHashTargetPath(action.paths[0]!);
+        setToolsTab('checksum');
+        setActiveNav('tools');
       } else {
         setDroppedCreatePaths(action.paths);
         setActiveNav('create');
@@ -159,8 +193,50 @@ export function AppShell() {
     };
   }, [applyStartupAction, setActiveNav, setIsMaximized, setRuntimeMeta]);
 
+  // [OPTIMASI-21] Background offline backup scheduler loop when running as desktop app
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let running = false;
+    const tick = async () => {
+      if (running) return;
+      running = true;
+      try {
+        const state = useAppStore.getState();
+        const now = Date.now();
+        for (const prof of state.backupProfiles) {
+          const intervalMs = Math.max(1, prof.intervalMinutes) * 60_000;
+          if (prof.lastRunAt !== null && now - prof.lastRunAt < intervalMs) {
+            continue;
+          }
+          try {
+            await runBackupProfile({
+              name: prof.name,
+              sources: [prof.sourcePath],
+              outputDir: prof.outputDir,
+              format: 'sevenZ',
+              retentionCount: prof.retentionCount,
+            });
+            state.markBackupRun(prof.id);
+          } catch {
+            // Skip failed backup cycle without crashing timer
+          }
+        }
+      } finally {
+        running = false;
+      }
+    };
+    const timer = window.setInterval(() => {
+      void tick();
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   useEffect(() => {
     const onGlobalKeyDown = (event: KeyboardEvent) => {
+      // [OPTIMASI-08] Do not toggle CommandPalette behind an inert modal overlay
+      if (!commandPaletteOpen && document.getElementById('root')?.hasAttribute('inert')) {
+        return;
+      }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         setCommandPaletteOpen(!commandPaletteOpen);
@@ -171,7 +247,7 @@ export function AppShell() {
   }, [commandPaletteOpen, setCommandPaletteOpen]);
 
   const handleToggleMaximize = useCallback(async () => {
-    if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+    if (isTauriRuntime()) {
       const next = await toggleMaximizeAppWindow();
       setIsMaximized(next);
     } else {
@@ -305,61 +381,82 @@ export function AppShell() {
     }
   };
 
-  const runningJobs = Object.values(jobs).filter(
-    (j) => j.status === 'running' || j.status === 'queued'
+  const runningJobs = useMemo(
+    () => Object.values(jobs).filter((j) => j.status === 'running' || j.status === 'queued'),
+    [jobs]
   );
   const primaryRunning = runningJobs[0];
 
-  const renderMainContent = () => {
-    if (activeNav === 'create') {
-      return (
+  const paneStyle = (nav: NavSection): React.CSSProperties => ({
+    display: activeNav === nav ? 'flex' : 'none',
+    flexDirection: 'column',
+    flex: 1,
+    minHeight: 0,
+  });
+
+  // [OPTIMASI-08] Keep primary feature views mounted across tab switches so queued files/browse sessions persist
+  const renderMainContent = () => (
+    <>
+      <Box style={paneStyle('create')}>
         <CreateView
+          active={activeNav === 'create'}
           externalDroppedPaths={droppedCreatePaths}
           onConsumeExternalPaths={() => setDroppedCreatePaths([])}
         />
-      );
-    }
-    if (activeNav === 'extract') {
-      return (
+      </Box>
+      <Box style={paneStyle('extract')}>
         <ExtractView
+          active={activeNav === 'extract'}
           externalArchivePath={droppedExtractArchive}
-          onConsumeExternalArchive={() => setDroppedExtractArchive(null)}
+          externalExtractMode={droppedExtractMode}
+          onConsumeExternalArchive={() => {
+            setDroppedExtractArchive(null);
+            setDroppedExtractMode(undefined);
+          }}
         />
-      );
-    }
-    if (activeNav === 'browse') {
-      return (
+      </Box>
+      <Box style={paneStyle('browse')}>
         <BrowseView
+          active={activeNav === 'browse'}
           externalArchivePath={droppedBrowseArchive}
           onConsumeExternalArchive={() => setDroppedBrowseArchive(null)}
         />
-      );
-    }
-    if (activeNav === 'queue') {
-      return <QueueView />;
-    }
-    if (activeNav === 'history') {
-      return (
+      </Box>
+      <Box style={paneStyle('queue')}>
+        <QueueView />
+      </Box>
+      <Box style={paneStyle('history')}>
         <HistoryView
           onOpenInBrowse={(path) => {
             setDroppedBrowseArchive(path);
             setActiveNav('browse');
           }}
         />
-      );
-    }
-    if (activeNav === 'tools') {
-      return <ToolsView initialTab={toolsTab} />;
-    }
-    if (activeNav === 'showcase') {
-      return <ShowcaseView />;
-    }
-
-    return <SettingsView />;
-  };
+      </Box>
+      <Box style={paneStyle('tools')}>
+        <ToolsView
+          initialTab={toolsTab}
+          externalHashTarget={hashTargetPath}
+          onConsumeHashTarget={() => setHashTargetPath(null)}
+        />
+      </Box>
+      <Box style={paneStyle('settings')}>
+        <SettingsView />
+      </Box>
+      {activeNav === 'showcase' ? (
+        <Suspense fallback={<Skeleton height="240px" />}>
+          <ShowcaseView />
+        </Suspense>
+      ) : null}
+    </>
+  );
 
   return (
-    <Box className="ap-window" data-maximized={isMaximized ? 'true' : 'false'}>
+    <Box
+      className="ap-window"
+      data-maximized={isMaximized ? 'true' : 'false'}
+      data-mini={miniArchivePath ? 'true' : 'false'}
+    >
       <TitleBar
         subtitle={currentSubtitle}
         onMinimize={() => void minimizeAppWindow()}
@@ -369,51 +466,65 @@ export function AppShell() {
       />
 
       <Box className="ap-main-shell">
-        <Box as="nav" aria-label={t.nav.landmarkLabel} className="ap-sidebar">
-          <Box className="ap-sidebar-nav-list" role="tablist" aria-orientation="vertical">
-            {isSidebarNav ? (
-              <Box
-                aria-hidden="true"
-                className="ap-sidebar-indicator"
-                style={{
-                  transform: `translateY(calc(${activeIndex} * (var(--nav-item-height) + 2px)))`,
-                }}
-              />
-            ) : null}
-            {NAV_ITEMS.map((item, idx) => {
-              const isActive = item.id === activeNav;
-              return (
+        {!miniArchivePath ? (
+          <Box as="nav" aria-label={t.nav.landmarkLabel} className="ap-sidebar">
+            <Box className="ap-sidebar-nav-list" role="tablist" aria-orientation="vertical">
+              {isSidebarNav ? (
                 <Box
-                  key={item.id}
-                  ref={(el) => {
-                    navRefs.current[idx] = el;
+                  aria-hidden="true"
+                  className="ap-sidebar-indicator"
+                  style={{
+                    transform: `translateY(calc(${activeIndex} * (var(--nav-item-height) + 2px)))`,
                   }}
-                  role="tab"
-                  tabIndex={0}
-                  aria-selected={isActive}
-                  data-testid={`sidebar-nav-${item.id}`}
-                  data-active={isActive ? 'true' : 'false'}
-                  className="ap-nav-item"
-                  onClick={() => setActiveNav(item.id)}
-                  onKeyDown={(e) => handleNavKeyDown(idx, e)}
-                  onKeyUp={(e) => {
-                    if (e.key === ' ') {
-                      e.preventDefault();
-                      setActiveNav(item.id);
-                    }
-                  }}
-                >
-                  <Icon name={item.icon} size={18} />
-                  <Text truncate>{t.nav[item.labelKey]}</Text>
-                </Box>
-              );
-            })}
+                />
+              ) : null}
+              {NAV_ITEMS.map((item, idx) => {
+                const isActive = item.id === activeNav;
+                return (
+                  <Box
+                    key={item.id}
+                    ref={(el) => {
+                      navRefs.current[idx] = el;
+                    }}
+                    role="tab"
+                    tabIndex={0}
+                    aria-selected={isActive}
+                    data-testid={`sidebar-nav-${item.id}`}
+                    data-active={isActive ? 'true' : 'false'}
+                    className="ap-nav-item"
+                    onClick={() => setActiveNav(item.id)}
+                    onKeyDown={(e) => handleNavKeyDown(idx, e)}
+                    onKeyUp={(e) => {
+                      if (e.key === ' ') {
+                        e.preventDefault();
+                        setActiveNav(item.id);
+                      }
+                    }}
+                  >
+                    <Icon name={item.icon} size={18} />
+                    <Text truncate>{t.nav[item.labelKey]}</Text>
+                  </Box>
+                );
+              })}
+            </Box>
           </Box>
-        </Box>
+        ) : null}
 
         <Box as="main" className="ap-workspace">
-          <Box key={activeNav} className="ap-view-panel">
-            {renderMainContent()}
+          <Box className="ap-view-panel">
+            {miniArchivePath ? (
+              <MiniArchiveView
+                archivePath={miniArchivePath}
+                onExpandToFull={(path) => {
+                  setMiniArchivePath(null);
+                  setDroppedBrowseArchive(path);
+                  setActiveNav('browse');
+                  void exitMiniWindowMode();
+                }}
+              />
+            ) : (
+              renderMainContent()
+            )}
           </Box>
         </Box>
       </Box>

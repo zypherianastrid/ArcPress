@@ -37,7 +37,7 @@ export function Select<T extends string>({
   const rootRef = useRef<HTMLElement | null>(null);
   const labelId = useId();
   const listId = useId();
-  const { isPresent, phase, onAnimationEnd } = usePresence(open, 140);
+  const { isPresent, phase, onAnimationEnd } = usePresence(open, 240);
 
   const selected = options.find((o) => o.value === value) ?? options[0];
 
@@ -177,7 +177,8 @@ export function Slider({
   const ratio = max > min ? (value - min) / (max - min) : 0;
   const clampedRatio = Math.min(1, Math.max(0, ratio));
 
-  const updateFromClientX = (clientX: number) => {
+  const updateFromClientXRef = useRef<(clientX: number) => void>(() => {});
+  updateFromClientXRef.current = (clientX: number) => {
     const track = trackRef.current;
     if (!track || disabled) return;
     const rect = track.getBoundingClientRect();
@@ -185,10 +186,12 @@ export function Slider({
     const stepped = Math.round((min + rawRatio * (max - min)) / step) * step;
     onChange(Math.min(max, Math.max(min, stepped)));
   };
+  const updateFromClientX = (clientX: number) => updateFromClientXRef.current(clientX);
 
+  // [OPTIMASI-08] Add explicit [dragging] dependency array to prevent re-binding listeners every render
   useEffect(() => {
     if (!dragging) return;
-    const onMove = (e: MouseEvent) => updateFromClientX(e.clientX);
+    const onMove = (e: MouseEvent) => updateFromClientXRef.current(e.clientX);
     const onUp = () => setDragging(false);
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
@@ -196,7 +199,7 @@ export function Slider({
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
-  });
+  }, [dragging]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
     if (disabled) return;

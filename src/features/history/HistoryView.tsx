@@ -14,10 +14,20 @@ import {
   Text,
   useToastStore,
 } from '@/ui';
-import { copyTextToClipboard } from '@/ipc/dialog';
+import { saveHistoryCsv } from '@/ipc/archive';
+import { copyTextToClipboard, pickSaveFileDialog } from '@/ipc/dialog';
+import { useT } from '@/i18n/strings';
 import { useAppStore } from '@/stores/useAppStore';
 import { useJobStore } from '@/stores/useJobStore';
+import { isTauriRuntime } from '@/utils/env';
 import { formatBytes, isArchiveFileName } from '@/utils/format';
+
+// [OPTIMASI-17] RFC-4180 CSV serializer with formula-injection neutralization
+function escapeCsvCell(raw: string | number | null | undefined): string {
+  const s = raw === null || raw === undefined ? '' : String(raw);
+  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
 
 export interface HistoryViewProps {
   onOpenInBrowse?: (archivePath: string) => void;
@@ -25,6 +35,7 @@ export interface HistoryViewProps {
 
 export function HistoryView({ onOpenInBrowse }: HistoryViewProps) {
   const locale = useAppStore((s) => s.locale);
+  const t = useT(locale);
   const confirmClearHistory = useAppStore((s) => s.confirmClearHistory);
   const pushToast = useToastStore((s) => s.push);
   const history = useJobStore((s) => s.history);
@@ -48,32 +59,100 @@ export function HistoryView({ onOpenInBrowse }: HistoryViewProps) {
     });
   }, [history, filter, search]);
 
+  const handleExportCsv = async () => {
+    const header = ['id', 'kind', 'title', 'status', 'totalBytes', 'outputPath', 'finishedAt'];
+    const lines = [
+      header.map(escapeCsvCell).join(','),
+      ...filtered.map((item) =>
+        [
+          item.id,
+          item.kind,
+          item.title,
+          item.status,
+          item.totalBytes,
+          item.outputPath ?? item.errorMessage ?? '',
+          new Date(item.finishedAt).toISOString(),
+        ]
+          .map(escapeCsvCell)
+          .join(',')
+      ),
+    ];
+    const csv = `${lines.join('\r\n')}\r\n`;
+
+    if (!isTauriRuntime()) {
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'archivepeak-history.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      pushToast({
+        tone: 'success',
+        title: locale === 'en' ? 'CSV report exported' : 'Laporan CSV diekspor',
+        description: `${filtered.length} baris`,
+      });
+      return;
+    }
+
+    const picked = await pickSaveFileDialog('archivepeak-history.csv', [
+      { name: 'CSV Report', extensions: ['csv'] },
+    ]);
+    if (!picked) return;
+    try {
+      const saved = await saveHistoryCsv(picked, csv);
+      pushToast({
+        tone: 'success',
+        title: locale === 'en' ? 'CSV report exported' : 'Laporan CSV diekspor',
+        description: saved,
+      });
+    } catch (err) {
+      pushToast({
+        tone: 'danger',
+        title: locale === 'en' ? 'CSV export failed' : 'Ekspor CSV gagal',
+        description: String(err),
+      });
+    }
+  };
+
   return (
     <Stack gap="16px" flex={1} style={{ minHeight: 0 }} data-testid="history-view">
       <Stack direction="row" align="center" justify="space-between" gap="12px" wrap="wrap">
         <Stack gap="4px">
           <Text as="h1" variant="h1">
-            Riwayat
+            {t.history.title}
           </Text>
-          <Text tone="muted">Catatan pekerjaan yang tersimpan lokal di perangkat ini.</Text>
+          <Text tone="muted">{t.history.subtitle}</Text>
         </Stack>
 
         {history.length > 0 ? (
-          <Button
-            variant="danger"
-            size="sm"
-            icon="trash"
-            onClick={() => {
-              if (confirmClearHistory) {
-                setConfirmClearOpen(true);
-              } else {
-                clearHistory();
-              }
-            }}
-            data-testid="history-clear-btn"
-          >
-            Bersihkan riwayat
-          </Button>
+          <Stack direction="row" gap="8px">
+            <Button
+              size="sm"
+              icon="copy"
+              onClick={() => void handleExportCsv()}
+              data-testid="history-export-csv"
+            >
+              {locale === 'en' ? 'Export CSV' : 'Ekspor CSV'}
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              icon="trash"
+              onClick={() => {
+                if (confirmClearHistory) {
+                  setConfirmClearOpen(true);
+                } else {
+                  clearHistory();
+                }
+              }}
+              data-testid="history-clear-btn"
+            >
+              {t.history.clearBtn}
+            </Button>
+          </Stack>
         ) : null}
       </Stack>
 
@@ -82,7 +161,7 @@ export function HistoryView({ onOpenInBrowse }: HistoryViewProps) {
           <SearchField
             value={search}
             onChange={setSearch}
-            placeholder="Cari riwayat arsip…"
+            placeholder={t.history.searchPlaceholder}
             data-testid="history-search"
           />
         </Box>
@@ -90,14 +169,14 @@ export function HistoryView({ onOpenInBrowse }: HistoryViewProps) {
           value={filter}
           onChange={setFilter}
           options={[
-            { value: 'all', label: `Semua (${history.length})` },
+            { value: 'all', label: `${locale === 'en' ? 'All' : 'Semua'} (${history.length})` },
             {
               value: 'completed',
-              label: `Selesai (${history.filter((h) => h.status === 'completed').length})`,
+              label: `${locale === 'en' ? 'Done' : 'Selesai'} (${history.filter((h) => h.status === 'completed').length})`,
             },
             {
               value: 'failed',
-              label: `Gagal/Batal (${history.filter((h) => h.status !== 'completed').length})`,
+              label: `${locale === 'en' ? 'Failed/Cancelled' : 'Gagal/Batal'} (${history.filter((h) => h.status !== 'completed').length})`,
             },
           ]}
         />
@@ -107,8 +186,8 @@ export function HistoryView({ onOpenInBrowse }: HistoryViewProps) {
         {filtered.length === 0 ? (
           <EmptyState
             icon="history"
-            title="Belum ada riwayat pekerjaan"
-            description="Setiap operasi kompresi, ekstrak, uji integritas, atau konversi yang selesai akan tercatat otomatis di sini."
+            title={t.history.emptyTitle}
+            description={t.history.emptyDesc}
           />
         ) : (
           <Stack gap="10px" style={{ paddingRight: '10px' }}>
@@ -125,10 +204,13 @@ export function HistoryView({ onOpenInBrowse }: HistoryViewProps) {
                   : item.status === 'failed'
                     ? 'Gagal'
                     : 'Dibatalkan';
-              const dateText = new Date(item.finishedAt).toLocaleString('id-ID', {
-                dateStyle: 'short',
-                timeStyle: 'short',
-              });
+              const dateText = new Date(item.finishedAt).toLocaleString(
+                locale === 'en' ? 'en-US' : 'id-ID',
+                {
+                  dateStyle: 'short',
+                  timeStyle: 'short',
+                }
+              );
 
               return (
                 <Box
@@ -162,7 +244,7 @@ export function HistoryView({ onOpenInBrowse }: HistoryViewProps) {
                       icon="folder"
                       onClick={() => onOpenInBrowse(item.outputPath!)}
                     >
-                      Jelajah
+                      {t.history.browseAction}
                     </Button>
                   ) : null}
 

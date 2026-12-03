@@ -62,7 +62,34 @@ export function TitleBar({
           className="ap-titlebar-brand"
           data-tauri-drag-region=""
         >
-          <Box className="ap-titlebar-logo" aria-hidden="true" data-tauri-drag-region="" />
+          {/* [OPTIMASI-00] Brand logo using archivepeak-icon.svg */}
+          <Box className="ap-titlebar-logo" aria-hidden="true" data-tauri-drag-region="">
+            <svg viewBox="0 0 512 512" width="20" height="20" fill="none" data-tauri-drag-region="">
+              <defs>
+                <linearGradient id="apBrandBg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+                  <stop offset="0" stopColor="#6366F1" />
+                  <stop offset="1" stopColor="#22D3EE" />
+                </linearGradient>
+              </defs>
+              <rect width="512" height="512" rx="116" fill="url(#apBrandBg)" />
+              <g stroke="#FFFFFF" strokeWidth="16" strokeLinejoin="round">
+                <polygon points="256,112 256,372 106,372" fill="#FFFFFF" />
+                <polygon points="256,112 406,372 256,372" fill="#FFFFFF" fillOpacity="0.78" strokeOpacity="0.78" />
+              </g>
+              <g fill="#4F46E5">
+                <rect x="240" y="196" width="16" height="14" rx="3" />
+                <rect x="256" y="220" width="16" height="14" rx="3" />
+                <rect x="240" y="244" width="16" height="14" rx="3" />
+                <rect x="256" y="268" width="16" height="14" rx="3" />
+                <rect x="240" y="292" width="16" height="14" rx="3" />
+                <rect x="256" y="316" width="16" height="14" rx="3" />
+                <rect x="240" y="340" width="16" height="14" rx="3" />
+                <rect x="244" y="138" width="24" height="44" rx="12" />
+              </g>
+              <circle cx="256" cy="160" r="5.5" fill="#FFFFFF" />
+              <rect x="106" y="394" width="300" height="14" rx="7" fill="#FFFFFF" fillOpacity="0.55" />
+            </svg>
+          </Box>
           <Text weight="semibold" tone="primary" data-tauri-drag-region="">
             {t.app.name}
           </Text>

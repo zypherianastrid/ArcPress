@@ -41,16 +41,23 @@
     color: var(--text-muted);
     cursor: pointer;
     transition: border-color var(--duration-fast) var(--ease-standard),
-      color var(--duration-fast) var(--ease-standard);
+      background-color var(--duration-fast) var(--ease-standard),
+      color var(--duration-fast) var(--ease-standard),
+      transform var(--duration-fast) var(--ease-out);
   }
 
   .ap-advanced-toggle:hover {
     color: var(--text-primary);
     border-color: var(--border-control);
+    background-color: var(--bg-elevated);
+  }
+
+  .ap-advanced-toggle:active {
+    transform: scale(0.99);
   }
 
   .ap-advanced-chevron {
-    transition: transform var(--duration-fast) var(--ease-out);
+    transition: transform var(--duration-base) var(--ease-out);
   }
 
   .ap-advanced-chevron[data-open='true'] {
@@ -65,7 +72,8 @@
     border-radius: var(--radius-md);
     background-color: var(--bg-sunken);
     border: 1px solid var(--border-subtle);
-    animation: ap-view-enter var(--duration-fast) var(--ease-out);
+    transform-origin: top center;
+    animation: ap-panel-expand var(--duration-base) var(--ease-out);
   }
 
   .ap-action-bar {

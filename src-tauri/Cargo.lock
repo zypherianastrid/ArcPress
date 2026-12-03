@@ -100,10 +100,11 @@ dependencies = [
  "blake3",
  "bzip2",
  "crc32fast",
- "filetime",
+ "crossbeam-channel",
  "flate2",
  "globset",
  "lz4_flex",
+ "parking_lot",
  "rand 0.8.8",
  "rayon",
  "serde",
@@ -114,7 +115,6 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
- "tauri-plugin-fs",
  "tauri-plugin-notification",
  "tauri-plugin-single-instance",
  "tauri-plugin-window-state",
@@ -392,6 +392,7 @@ dependencies = [
  "cfg-if",
  "constant_time_eq 0.6.2",
  "cpufeatures 0.3.1",
+ "rayon-core",
 ]
 
 [[package]]

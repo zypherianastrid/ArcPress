@@ -32,7 +32,7 @@ const errorTable: Record<Locale, Record<ErrorCode, LocalizedErrorMessage>> = {
     UNSUPPORTED_FORMAT: {
       title: 'Format arsip belum didukung',
       description: 'Ekstensi arsip yang dipilih belum dapat diproses oleh engine saat ini.',
-      suggestion: 'Gunakan format ZIP, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, atau GZ/ZST/LZ4.',
+      suggestion: 'Gunakan format 7z, ZIP, ISO, RAR (ekstrak/uji), TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, atau GZ/BZ2/XZ/ZST/LZ4.',
     },
     WRONG_PASSWORD: {
       title: 'Kata sandi salah',
@@ -94,7 +94,7 @@ const errorTable: Record<Locale, Record<ErrorCode, LocalizedErrorMessage>> = {
     UNSUPPORTED_FORMAT: {
       title: 'Unsupported archive format',
       description: 'The selected archive extension is not supported by the current engine.',
-      suggestion: 'Use ZIP, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, or GZ/ZST/LZ4.',
+      suggestion: 'Use 7z, ZIP, ISO, RAR (extract/test), TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, or GZ/BZ2/XZ/ZST/LZ4.',
     },
     WRONG_PASSWORD: {
       title: 'Incorrect password',

@@ -51,6 +51,14 @@ export function ScrollArea({
   }, [resolvedRef]);
 
   useEffect(() => {
+    return () => {
+      if (scrollTimerRef.current !== null) {
+        window.clearTimeout(scrollTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     updateMetrics();
     const vp = resolvedRef.current;
     if (!vp || typeof ResizeObserver === 'undefined') return;

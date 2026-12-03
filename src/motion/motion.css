@@ -1,14 +1,15 @@
 @layer motion {
   :root {
     /* Motion Durations */
-    --duration-fast: 110ms;
-    --duration-base: 180ms;
-    --duration-slow: 260ms;
+    --duration-fast: 150ms;
+    --duration-base: 220ms;
+    --duration-slow: 300ms;
 
     /* Motion Easings */
-    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-    --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
     --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+    --ease-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
 
     /* Interactive Press Scale */
     --press-scale: 0.97;
@@ -21,6 +22,7 @@
     --duration-fast: 0ms;
     --duration-base: 0ms;
     --duration-slow: 0ms;
+    --ease-spring: linear;
     --press-scale: 1;
     --motion-distance-sm: 0px;
     --motion-distance-md: 0px;
@@ -32,6 +34,7 @@
       --duration-fast: 0ms;
       --duration-base: 0ms;
       --duration-slow: 0ms;
+      --ease-spring: linear;
       --press-scale: 1;
       --motion-distance-sm: 0px;
       --motion-distance-md: 0px;
@@ -75,6 +78,50 @@
     to {
       opacity: 0;
       transform: translateY(var(--motion-distance-sm)) scale(0.97);
+    }
+  }
+
+  @keyframes ap-dropdown-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px) scaleY(0.94) scaleX(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scaleY(1) scaleX(1);
+    }
+  }
+
+  @keyframes ap-dropdown-out {
+    from {
+      opacity: 1;
+      transform: translateY(0) scaleY(1) scaleX(1);
+    }
+    to {
+      opacity: 0;
+      transform: translateY(-5px) scaleY(0.95) scaleX(0.985);
+    }
+  }
+
+  @keyframes ap-panel-expand {
+    from {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.99);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes ap-check-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
     }
   }
 

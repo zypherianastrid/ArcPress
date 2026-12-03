@@ -70,6 +70,33 @@ export interface VirtualListProps<T> {
   'data-testid'?: string;
 }
 
+// [OPTIMASI-13] Shared virtual scroll-into-view + DOM focus helper after virtualized slice updates
+function scrollVirtualIndexIntoView(
+  viewport: HTMLElement | null,
+  targetIdx: number,
+  itemHeight: number,
+  setScrollTop: (top: number) => void,
+  attrName = 'data-virtual-index'
+) {
+  if (viewport) {
+    const rowTop = targetIdx * itemHeight;
+    const rowBottom = rowTop + itemHeight;
+    const viewHeight = viewport.clientHeight || 240;
+    if (rowTop < viewport.scrollTop) {
+      viewport.scrollTop = rowTop;
+      setScrollTop(rowTop);
+    } else if (rowBottom > viewport.scrollTop + viewHeight) {
+      const nextTop = Math.max(0, rowBottom - viewHeight);
+      viewport.scrollTop = nextTop;
+      setScrollTop(nextTop);
+    }
+  }
+  window.requestAnimationFrame(() => {
+    const el = viewport?.querySelector(`[${attrName}="${targetIdx}"]`) as HTMLElement | null;
+    el?.focus();
+  });
+}
+
 export function VirtualList<T>({
   items,
   itemHeight = 40,
@@ -82,6 +109,7 @@ export function VirtualList<T>({
   'data-testid': testId,
 }: VirtualListProps<T>) {
   const [scrollTop, setScrollTop] = useState(0);
+  const viewportRef = useRef<HTMLElement | null>(null);
   const totalHeight = items.length * itemHeight;
   const startIdx = Math.max(0, Math.floor(scrollTop / itemHeight) - overscan);
   const visibleCount = Math.ceil(height / itemHeight) + overscan * 2;
@@ -89,8 +117,17 @@ export function VirtualList<T>({
 
   const visibleSlice = items.slice(startIdx, endIdx);
 
+  const focusAndSelectIndex = (targetIdx: number) => {
+    if (items.length === 0) return;
+    const clamped = Math.max(0, Math.min(items.length - 1, targetIdx));
+    const item = items[clamped];
+    if (item) onSelect?.(item, clamped);
+    scrollVirtualIndexIntoView(viewportRef.current, clamped, itemHeight, setScrollTop);
+  };
+
   return (
     <ScrollArea
+      viewportRef={viewportRef}
       style={{ height: `${height}px` }}
       onScrollViewport={(top) => setScrollTop(top)}
       data-testid={testId}
@@ -113,6 +150,7 @@ export function VirtualList<T>({
               role="option"
               tabIndex={0}
               aria-selected={selected}
+              data-virtual-index={index}
               className="ap-virtuallist-row"
               style={{
                 height: `${itemHeight}px`,
@@ -123,6 +161,18 @@ export function VirtualList<T>({
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
                   onSelect?.(item, index);
+                } else if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  focusAndSelectIndex(index + 1);
+                } else if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  focusAndSelectIndex(index - 1);
+                } else if (e.key === 'Home') {
+                  e.preventDefault();
+                  focusAndSelectIndex(0);
+                } else if (e.key === 'End') {
+                  e.preventDefault();
+                  focusAndSelectIndex(items.length - 1);
                 }
               }}
             >
@@ -158,23 +208,103 @@ interface FlatTreeRow {
   depth: number;
   hasChildren: boolean;
   expanded: boolean;
+  parentId: string | null;
 }
 
 function flattenTree(
   nodes: TreeNodeData[],
   expandedSet: Set<string>,
-  depth = 0
+  depth = 0,
+  parentId: string | null = null
 ): FlatTreeRow[] {
   const out: FlatTreeRow[] = [];
   for (const node of nodes) {
     const hasChildren = Boolean(node.children && node.children.length > 0);
     const expanded = expandedSet.has(node.id);
-    out.push({ node, depth, hasChildren, expanded });
+    out.push({ node, depth, hasChildren, expanded, parentId });
     if (hasChildren && expanded && node.children) {
-      out.push(...flattenTree(node.children, expandedSet, depth + 1));
+      out.push(...flattenTree(node.children, expandedSet, depth + 1, node.id));
     }
   }
   return out;
+}
+
+function renderTreeRowInner(row: FlatTreeRow) {
+  return (
+    <>
+      {row.hasChildren ? (
+        <Icon
+          name="chevron-right"
+          size={14}
+          className="ap-tree-chevron"
+          data-expanded={row.expanded ? 'true' : 'false'}
+          style={{ color: 'var(--text-muted)' }}
+        />
+      ) : (
+        <Box style={{ width: '14px', flex: 'none' }} />
+      )}
+      <Icon
+        name={row.node.isFolder || row.hasChildren ? 'folder' : 'file'}
+        size={16}
+        style={{ color: row.node.isFolder || row.hasChildren ? 'var(--accent)' : 'var(--text-muted)' }}
+      />
+      <Text truncate style={{ flex: 1 }}>
+        {row.node.label}
+      </Text>
+      {row.node.meta ? (
+        <Text variant="caption" tone="muted">
+          {row.node.meta}
+        </Text>
+      ) : null}
+    </>
+  );
+}
+
+// [OPTIMASI-13] Shared keyboard state transition for both regular TreeView and VirtualTree
+function computeTreeKeyNavigation(
+  flatRows: FlatTreeRow[],
+  idx: number,
+  row: FlatTreeRow,
+  key: string,
+  toggleExpand: (id: string) => void,
+  onSelect?: (node: TreeNodeData) => void
+): { handled: boolean; focusIndex?: number } {
+  if (key === 'ArrowDown') {
+    return { handled: true, focusIndex: Math.min(flatRows.length - 1, idx + 1) };
+  }
+  if (key === 'ArrowUp') {
+    return { handled: true, focusIndex: Math.max(0, idx - 1) };
+  }
+  if (key === 'Home') {
+    return { handled: true, focusIndex: 0 };
+  }
+  if (key === 'End') {
+    return { handled: true, focusIndex: Math.max(0, flatRows.length - 1) };
+  }
+  if (key === 'ArrowRight' && row.hasChildren) {
+    if (!row.expanded) {
+      toggleExpand(row.node.id);
+      return { handled: true };
+    }
+    return { handled: true, focusIndex: Math.min(flatRows.length - 1, idx + 1) };
+  }
+  if (key === 'ArrowLeft') {
+    if (row.hasChildren && row.expanded) {
+      toggleExpand(row.node.id);
+      return { handled: true };
+    }
+    if (row.parentId) {
+      const parentIdx = flatRows.findIndex((r) => r.node.id === row.parentId);
+      if (parentIdx >= 0) return { handled: true, focusIndex: parentIdx };
+    }
+    return { handled: false };
+  }
+  if (key === 'Enter' || key === ' ') {
+    onSelect?.(row.node);
+    if (row.hasChildren) toggleExpand(row.node.id);
+    return { handled: true };
+  }
+  return { handled: false };
 }
 
 export function TreeView({
@@ -199,23 +329,11 @@ export function TreeView({
   };
 
   const handleKeyDown = (idx: number, row: FlatTreeRow, e: React.KeyboardEvent<HTMLElement>) => {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      rowRefs.current[Math.min(flatRows.length - 1, idx + 1)]?.focus();
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      rowRefs.current[Math.max(0, idx - 1)]?.focus();
-    } else if (e.key === 'ArrowRight' && row.hasChildren) {
-      e.preventDefault();
-      if (!row.expanded) toggleExpand(row.node.id);
-      else rowRefs.current[Math.min(flatRows.length - 1, idx + 1)]?.focus();
-    } else if (e.key === 'ArrowLeft' && row.hasChildren && row.expanded) {
-      e.preventDefault();
-      toggleExpand(row.node.id);
-    } else if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      onSelect?.(row.node);
-      if (row.hasChildren) toggleExpand(row.node.id);
+    const res = computeTreeKeyNavigation(flatRows, idx, row, e.key, toggleExpand, onSelect);
+    if (!res.handled) return;
+    e.preventDefault();
+    if (res.focusIndex !== undefined) {
+      rowRefs.current[res.focusIndex]?.focus();
     }
   };
 
@@ -230,6 +348,7 @@ export function TreeView({
             }}
             role="treeitem"
             tabIndex={0}
+            aria-level={row.depth + 1}
             aria-expanded={row.hasChildren ? row.expanded : undefined}
             aria-selected={selectedId === row.node.id}
             data-testid={testId ? `${testId}-node-${row.node.id}` : undefined}
@@ -241,30 +360,7 @@ export function TreeView({
             }}
             onKeyDown={(e) => handleKeyDown(idx, row, e)}
           >
-            {row.hasChildren ? (
-              <Icon
-                name="chevron-right"
-                size={14}
-                className="ap-tree-chevron"
-                data-expanded={row.expanded ? 'true' : 'false'}
-                style={{ color: 'var(--text-muted)' }}
-              />
-            ) : (
-              <Box style={{ width: '14px', flex: 'none' }} />
-            )}
-            <Icon
-              name={row.node.isFolder || row.hasChildren ? 'folder' : 'file'}
-              size={16}
-              style={{ color: row.node.isFolder || row.hasChildren ? 'var(--accent)' : 'var(--text-muted)' }}
-            />
-            <Text truncate style={{ flex: 1 }}>
-              {row.node.label}
-            </Text>
-            {row.node.meta ? (
-              <Text variant="caption" tone="muted">
-                {row.node.meta}
-              </Text>
-            ) : null}
+            {renderTreeRowInner(row)}
           </Box>
         ))}
       </Stack>
@@ -287,6 +383,8 @@ export function VirtualTree({
   'data-testid': testId,
 }: VirtualTreeProps) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(defaultExpandedIds));
+  const [scrollTop, setScrollTop] = useState(0);
+  const viewportRef = useRef<HTMLElement | null>(null);
   const flatRows = useMemo(() => flattenTree(nodes, expanded), [nodes, expanded]);
 
   const toggleExpand = (id: string) => {
@@ -298,52 +396,73 @@ export function VirtualTree({
     });
   };
 
+  const overscan = 4;
+  const totalHeight = flatRows.length * rowHeight;
+  const startIdx = Math.max(0, Math.floor(scrollTop / rowHeight) - overscan);
+  const visibleCount = Math.ceil(height / rowHeight) + overscan * 2;
+  const endIdx = Math.min(flatRows.length, startIdx + visibleCount);
+  const visibleSlice = flatRows.slice(startIdx, endIdx);
+
   return (
     <Box role="tree" aria-label="Pohon virtual" data-testid={testId}>
-      <VirtualList
-        items={flatRows}
-        itemHeight={rowHeight}
-        height={height}
-        getKey={(row) => row.node.id}
-        selectedKey={selectedId ?? null}
-        onSelect={(row) => {
-          onSelect?.(row.node);
-          if (row.hasChildren) toggleExpand(row.node.id);
-        }}
-        renderItem={(row) => (
-          <Stack
-            direction="row"
-            align="center"
-            gap="6px"
-            style={{ width: '100%', paddingLeft: `${row.depth * 18}px` }}
-          >
-            {row.hasChildren ? (
-              <Icon
-                name="chevron-right"
-                size={14}
-                className="ap-tree-chevron"
-                data-expanded={row.expanded ? 'true' : 'false'}
-                style={{ color: 'var(--text-muted)' }}
-              />
-            ) : (
-              <Box style={{ width: '14px', flex: 'none' }} />
-            )}
-            <Icon
-              name={row.node.isFolder || row.hasChildren ? 'folder' : 'file'}
-              size={16}
-              style={{ color: row.node.isFolder || row.hasChildren ? 'var(--accent)' : 'var(--text-muted)' }}
-            />
-            <Text truncate style={{ flex: 1 }}>
-              {row.node.label}
-            </Text>
-            {row.node.meta ? (
-              <Text variant="caption" tone="muted">
-                {row.node.meta}
-              </Text>
-            ) : null}
-          </Stack>
-        )}
-      />
+      <ScrollArea
+        viewportRef={viewportRef}
+        style={{ height: `${height}px` }}
+        onScrollViewport={(top) => setScrollTop(top)}
+      >
+        <Box style={{ position: 'relative', height: `${totalHeight}px`, width: '100%' }}>
+          {visibleSlice.map((row, offsetIdx) => {
+            const index = startIdx + offsetIdx;
+            const selected = selectedId === row.node.id;
+            return (
+              <Box
+                key={row.node.id}
+                role="treeitem"
+                tabIndex={0}
+                aria-level={row.depth + 1}
+                aria-expanded={row.hasChildren ? row.expanded : undefined}
+                aria-selected={selected}
+                data-virtual-index={index}
+                data-testid={testId ? `${testId}-node-${row.node.id}` : undefined}
+                className="ap-virtuallist-row ap-tree-item"
+                style={{
+                  height: `${rowHeight}px`,
+                  paddingLeft: `${10 + row.depth * 18}px`,
+                  transform: `translateY(${index * rowHeight}px)`,
+                }}
+                onClick={() => {
+                  onSelect?.(row.node);
+                  if (row.hasChildren) toggleExpand(row.node.id);
+                }}
+                onKeyDown={(e) => {
+                  const res = computeTreeKeyNavigation(
+                    flatRows,
+                    index,
+                    row,
+                    e.key,
+                    toggleExpand,
+                    onSelect
+                  );
+                  if (!res.handled) return;
+                  e.preventDefault();
+                  if (res.focusIndex !== undefined) {
+                    const targetRow = flatRows[res.focusIndex];
+                    if (targetRow) onSelect?.(targetRow.node);
+                    scrollVirtualIndexIntoView(
+                      viewportRef.current,
+                      res.focusIndex,
+                      rowHeight,
+                      setScrollTop
+                    );
+                  }
+                }}
+              >
+                {renderTreeRowInner(row)}
+              </Box>
+            );
+          })}
+        </Box>
+      </ScrollArea>
     </Box>
   );
 }

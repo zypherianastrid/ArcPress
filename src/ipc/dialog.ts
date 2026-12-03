@@ -33,10 +33,20 @@ export async function pickSaveArchiveDialog(defaultPath?: string): Promise<strin
     filters: [
       {
         name: 'ArchivePeak Archives',
-        extensions: ['zip', '7z', 'tar', 'gz', 'bz2', 'xz', 'zst', 'lz4'],
+        extensions: ['zip', '7z', 'iso', 'tar', 'gz', 'bz2', 'xz', 'zst', 'lz4'],
       },
     ],
   });
+}
+
+export async function pickSaveFileDialog(
+  defaultPath?: string,
+  filters?: { name: string; extensions: string[] }[]
+): Promise<string | null> {
+  if (!isTauriRuntime()) {
+    return defaultPath ?? null;
+  }
+  return save({ defaultPath, filters });
 }
 
 export async function copyTextToClipboard(text: string): Promise<boolean> {

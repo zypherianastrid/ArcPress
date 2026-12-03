@@ -1,5 +1,9 @@
 ﻿node_modules/
 dist/
 src-tauri/target/
+src-tauri/shell-ext/target/
 .vite/
 *.log
+__pycache__/
+*.pyc
+*.pyo

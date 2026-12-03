@@ -44,7 +44,7 @@
   .ap-checkbox-mark {
     transform: scale(0.5);
     opacity: 0;
-    transition: transform var(--duration-fast) var(--ease-out),
+    transition: transform var(--duration-fast) var(--ease-spring),
       opacity var(--duration-fast) var(--ease-out);
   }
 
@@ -82,7 +82,7 @@
     background-color: var(--accent);
     transform: scale(0);
     opacity: 0;
-    transition: transform var(--duration-fast) var(--ease-out),
+    transition: transform var(--duration-fast) var(--ease-spring),
       opacity var(--duration-fast) var(--ease-out);
   }
 
@@ -133,8 +133,13 @@
     border-radius: 8px;
     background-color: var(--text-muted);
     transform: translateX(0);
-    transition: transform var(--duration-fast) var(--ease-out),
-      background-color var(--duration-fast) var(--ease-standard);
+    transition: transform var(--duration-base) var(--ease-spring),
+      background-color var(--duration-fast) var(--ease-standard),
+      box-shadow var(--duration-fast) var(--ease-out);
+  }
+
+  .ap-switch-row:hover:not([aria-disabled='true']) .ap-switch-thumb {
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08);
   }
 
   .ap-switch-track[data-checked='true'] .ap-switch-thumb {
