@@ -678,7 +678,7 @@ export function CreateView({
             flex: 'none',
           }}
         >
-          <ScrollArea style={{ flex: 1, paddingRight: '6px' }}>
+          <ScrollArea style={{ flex: 1, marginRight: '-12px', paddingRight: '24px' }}>
             <Stack gap="16px">
               <Text weight="semibold" style={{ fontSize: '15px' }}>
                 {t.create.settingsTitle}

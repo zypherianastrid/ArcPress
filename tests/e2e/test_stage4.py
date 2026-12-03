@@ -129,9 +129,20 @@ def run_stage4_checks() -> None:
             page.get_by_test_id("create-format-zip").click()
             assert ".zip" in save_field.inner_text()
 
-            # Expand collapsible Lanjutan section
+            # Expand collapsible Lanjutan section & check settings scrollbar clearance
             page.get_by_test_id("create-advanced-toggle").click()
             assert page.get_by_test_id("create-advanced-panel").is_visible()
+            page.wait_for_timeout(150)
+            sb_gap = page.evaluate(
+                """() => {
+                    const toggle = document.querySelector('[data-testid="create-solid"]');
+                    const sa = toggle.closest('.ap-scrollarea');
+                    const track = sa ? sa.querySelector('.ap-scrollbar-track') : null;
+                    if (!toggle || !track) return null;
+                    return track.getBoundingClientRect().left - toggle.getBoundingClientRect().right;
+                }"""
+            )
+            assert sb_gap is not None and sb_gap >= 8.0, f"Settings scrollbar too close to controls: {sb_gap}"
 
             # Enable delete originals -> clicking Start triggers double confirmation ConfirmDialog
             page.get_by_test_id("create-delete-originals").click()

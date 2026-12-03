@@ -675,7 +675,7 @@ export function AppShell() {
                   aria-hidden="true"
                   className="ap-sidebar-indicator"
                   style={{
-                    transform: `translateY(calc(${activeIndex} * (var(--nav-item-height) + 2px)))`,
+                    transform: `translateY(calc(${activeIndex} * (var(--nav-item-height) + var(--nav-gap, 4px))))`,
                   }}
                 />
               ) : null}
