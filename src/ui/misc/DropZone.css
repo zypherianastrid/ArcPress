@@ -2,14 +2,14 @@
   .ap-dropzone {
     border: 1.5px dashed var(--border-dashed);
     border-radius: var(--radius-lg);
-    min-height: 92px;
-    padding: 14px 16px;
+    min-height: 72px;
+    padding: 14px 18px;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 12px;
-    color: var(--text-muted);
-    background-color: transparent;
+    color: var(--text-nav);
+    background-color: var(--bg-dropzone);
     cursor: pointer;
     transition: border-color var(--duration-fast) var(--ease-standard),
       background-color var(--duration-fast) var(--ease-standard),

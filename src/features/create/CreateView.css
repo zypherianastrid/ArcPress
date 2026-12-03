@@ -2,12 +2,12 @@
   .ap-file-row {
     display: flex;
     align-items: center;
-    gap: 12px;
-    height: 52px;
-    padding: 0 12px;
-    border-radius: var(--radius-md);
-    background-color: var(--bg-sunken);
-    border: 1px solid transparent;
+    gap: 14px;
+    min-height: 58px;
+    padding: 12px 16px;
+    border-radius: var(--radius-lg);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
     flex: none;
     animation: ap-scale-in var(--duration-fast) var(--ease-out);
     transition: border-color var(--duration-fast) var(--ease-standard),
@@ -15,14 +15,14 @@
   }
 
   .ap-file-row:hover {
-    border-color: var(--border-default);
+    border-color: var(--border-strong);
   }
 
   .ap-file-icon {
-    width: 32px;
-    height: 32px;
+    width: 36px;
+    height: 36px;
     border-radius: var(--radius-md);
-    background-color: var(--bg-elevated);
+    background-color: var(--accent-subtle);
     color: var(--accent);
     display: flex;
     align-items: center;

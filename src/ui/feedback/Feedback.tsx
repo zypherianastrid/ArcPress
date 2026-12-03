@@ -161,6 +161,7 @@ export interface EmptyStateProps {
   icon?: IconName;
   title: string;
   description: string;
+  chips?: string[];
   action?: React.ReactNode;
   'data-testid'?: string;
 }
@@ -169,6 +170,7 @@ export function EmptyState({
   icon = 'archive',
   title,
   description,
+  chips,
   action,
   'data-testid': testId,
 }: EmptyStateProps) {
@@ -178,9 +180,18 @@ export function EmptyState({
         <Icon name={icon} size={22} />
       </Box>
       <Text variant="title">{title}</Text>
-      <Text tone="muted" style={{ maxWidth: '400px' }}>
+      <Text tone="muted" style={{ maxWidth: '380px' }}>
         {description}
       </Text>
+      {chips && chips.length > 0 ? (
+        <Box className="ap-format-chips" aria-hidden="true">
+          {chips.map((c) => (
+            <Box as="span" key={c} className="ap-format-chip">
+              {c}
+            </Box>
+          ))}
+        </Box>
+      ) : null}
       {action ? <Box style={{ marginTop: '4px' }}>{action}</Box> : null}
     </Box>
   );

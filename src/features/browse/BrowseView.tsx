@@ -901,7 +901,7 @@ export function BrowseView({
             <Text tone="muted">{t.browse.subtitle}</Text>
           </Stack>
 
-          <Box className="ap-card" style={{ padding: '18px', display: 'flex', flexDirection: 'column', gap: '16px', flex: 1 }}>
+          <Box className="ap-card" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px', flex: 1 }}>
             <DropZone
               label={t.browse.dropLabel}
               actionLabel={t.browse.pickArchive}
@@ -917,7 +917,7 @@ export function BrowseView({
               title={t.browse.emptyTitle}
               description={t.browse.emptyDesc}
               action={
-                <Button variant="primary" icon="folder" onClick={() => void handleOpenPicker()}>
+                <Button size="lg" variant="primary" icon="folder" onClick={() => void handleOpenPicker()}>
                   {t.browse.pickArchive}
                 </Button>
               }

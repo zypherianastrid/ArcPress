@@ -88,7 +88,7 @@
   /* DataTable - matches Browse.dc.html .th / .tr */
   .ap-table-card {
     background-color: var(--bg-surface);
-    border: 1px solid var(--border-default);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-xl);
     overflow: hidden;
     display: flex;

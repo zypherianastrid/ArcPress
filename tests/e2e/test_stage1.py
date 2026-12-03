@@ -81,15 +81,15 @@ def run_stage1_checks() -> None:
             assert tokens["accent"] != "", "Default --accent must be set"
             assert tokens["durationFast"] == "150ms", f"Unexpected --duration-fast: {tokens['durationFast']}"
             assert tokens["durationBase"] == "220ms", f"Unexpected --duration-base: {tokens['durationBase']}"
-            assert tokens["titlebarH"] == "40px", f"Unexpected --titlebar-height: {tokens['titlebarH']}"
+            assert tokens["titlebarH"] == "48px", f"Unexpected --titlebar-height: {tokens['titlebarH']}"
             assert tokens["easeOut"] != "", "--ease-out token must be set"
 
             # 3. Custom TitleBar structure & visual parity
             titlebar = page.get_by_test_id("custom-titlebar")
             assert titlebar.is_visible(), "Custom TitleBar not visible"
             tb_box = titlebar.bounding_box()
-            assert tb_box is not None and abs(tb_box["height"] - 40.0) <= 1.0, (
-                f"Expected TitleBar height ~40px, got {tb_box}"
+            assert tb_box is not None and abs(tb_box["height"] - 48.0) <= 1.0, (
+                f"Expected TitleBar height ~48px, got {tb_box}"
             )
             assert "ArchivePeak" in titlebar.inner_text()
             assert "Arsip baru" in titlebar.inner_text()
@@ -158,7 +158,7 @@ def run_stage1_checks() -> None:
             compact_h = page.evaluate(
                 "getComputedStyle(document.documentElement).getPropertyValue('--titlebar-height').trim()"
             )
-            assert compact_h == "36px", f"Compact titlebar height mismatch: {compact_h}"
+            assert compact_h == "42px", f"Compact titlebar height mismatch: {compact_h}"
 
             page.get_by_test_id("preview-reduced-motion").click()
             assert page.evaluate("document.documentElement.dataset.reducedMotion") == "true"

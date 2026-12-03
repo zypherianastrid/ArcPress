@@ -1,6 +1,6 @@
 [package]
 name = "archivepeak"
-version = "1.1.0"
+version = "1.2.0"
 description = "ArchivePeak — Fast, secure, modern file archiver and compressor"
 authors = ["ArchivePeak Contributors"]
 edition = "2021"

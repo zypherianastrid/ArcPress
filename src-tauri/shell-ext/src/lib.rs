@@ -34,6 +34,7 @@ pub const CLSID_ARCHIVEPEAK_EXPLORER_COMMAND: GUID =
 enum CommandKind {
     Root,
     OpenArchive,
+    ExtractHere,
     ExtractSmart,
     ExtractTo,
     Compress,
@@ -49,7 +50,8 @@ impl CommandKind {
         match self {
             Self::Root => "ArchivePeak",
             Self::OpenArchive => "Open archive",
-            Self::ExtractSmart => "Extract Here (Smart)",
+            Self::ExtractHere => "Extract Here",
+            Self::ExtractSmart => "Extract Here (Smart / Separate)",
             Self::ExtractTo => "Extract files...",
             Self::Compress => "Add to archive...",
             Self::CompressZip => "Compress to .zip",
@@ -63,6 +65,7 @@ impl CommandKind {
     fn cli_flag(self) -> Option<&'static str> {
         match self {
             Self::Root | Self::OpenArchive => None,
+            Self::ExtractHere => Some("--extract-here"),
             Self::ExtractSmart => Some("--extract-smart"),
             Self::ExtractTo => Some("--extract"),
             Self::Compress => Some("--create"),
@@ -87,6 +90,7 @@ impl CommandKind {
             Self::Compress7z => 8,
             Self::CompressRar => 9,
             Self::CompressTarZst => 10,
+            Self::ExtractHere => 11,
         };
         GUID::from_u128(base + offset)
     }
@@ -102,25 +106,40 @@ impl CommandKind {
     }
 }
 
-fn first_selected_path(psiitemarray: Ref<'_, IShellItemArray>) -> Option<(u32, String)> {
+fn analyze_selection(psiitemarray: Ref<'_, IShellItemArray>) -> Option<(u32, u32, String)> {
     let items = psiitemarray.as_ref()?;
     let count = unsafe { items.GetCount().ok()? };
     if count == 0 {
         return None;
     }
-    let item = unsafe { items.GetItemAt(0).ok()? };
-    let name_pwstr = unsafe { item.GetDisplayName(SIGDN_FILESYSPATH).ok()? };
-    if name_pwstr.is_null() {
-        return None;
+    let mut first_path = String::new();
+    let mut archive_count = 0u32;
+    let scan_cap = count.min(64);
+    for idx in 0..scan_cap {
+        let Ok(item) = (unsafe { items.GetItemAt(idx) }) else {
+            continue;
+        };
+        let Ok(name_pwstr) = (unsafe { item.GetDisplayName(SIGDN_FILESYSPATH) }) else {
+            continue;
+        };
+        if name_pwstr.is_null() {
+            continue;
+        }
+        let s = unsafe { name_pwstr.to_string().unwrap_or_default() };
+        unsafe {
+            windows::Win32::System::Com::CoTaskMemFree(Some(name_pwstr.as_ptr().cast()));
+        }
+        if idx == 0 {
+            first_path = s.clone();
+        }
+        if !s.is_empty() && is_archive_file_path(&s) {
+            archive_count += 1;
+        }
     }
-    let s = unsafe { name_pwstr.to_string().unwrap_or_default() };
-    unsafe {
-        windows::Win32::System::Com::CoTaskMemFree(Some(name_pwstr.as_ptr().cast()));
-    }
-    if s.is_empty() {
+    if first_path.is_empty() {
         None
     } else {
-        Some((count, s))
+        Some((count, archive_count, first_path))
     }
 }
 
@@ -212,8 +231,8 @@ impl Drop for ArchivePeakExplorerCommand {
 
 impl IExplorerCommand_Impl for ArchivePeakExplorerCommand_Impl {
     fn GetTitle(&self, psiitemarray: Ref<'_, IShellItemArray>) -> windows_core::Result<PWSTR> {
-        if let Some(ext) = self.kind.quick_ext() {
-            if let Some((count, first_path)) = first_selected_path(psiitemarray) {
+        if let Some((count, _archive_count, first_path)) = analyze_selection(psiitemarray) {
+            if let Some(ext) = self.kind.quick_ext() {
                 if count == 1 {
                     let p = std::path::Path::new(&first_path);
                     let base = if p.is_dir() {
@@ -225,6 +244,23 @@ impl IExplorerCommand_Impl for ArchivePeakExplorerCommand_Impl {
                         let dynamic_title = format!("Compress to \"{stem}.{ext}\"");
                         return unsafe { alloc_cotask_pwstr(&dynamic_title) };
                     }
+                } else {
+                    let batch_title = format!("Compress each to .{ext} ({count} items)");
+                    return unsafe { alloc_cotask_pwstr(&batch_title) };
+                }
+            }
+            if count > 1 {
+                let batch_label = match self.kind {
+                    CommandKind::ExtractHere => Some(format!("Batch Extract Here ({count} archives)")),
+                    CommandKind::ExtractSmart => {
+                        Some(format!("Batch Extract to separate folders ({count})"))
+                    }
+                    CommandKind::ExtractTo => Some(format!("Batch Extract files... ({count})")),
+                    CommandKind::Compress => Some(format!("Add {count} items to archive...")),
+                    _ => None,
+                };
+                if let Some(label) = batch_label {
+                    return unsafe { alloc_cotask_pwstr(&label) };
                 }
             }
         }
@@ -250,19 +286,32 @@ impl IExplorerCommand_Impl for ArchivePeakExplorerCommand_Impl {
         psiitemarray: Ref<'_, IShellItemArray>,
         _foktobeslow: BOOL,
     ) -> windows_core::Result<u32> {
-        if matches!(
-            self.kind,
-            CommandKind::OpenArchive | CommandKind::ExtractSmart | CommandKind::ExtractTo
-        ) {
-            let show = match first_selected_path(psiitemarray) {
-                Some((1, path)) => is_archive_file_path(&path),
-                _ => false,
-            };
-            return Ok(if show {
-                ECS_ENABLED.0 as u32
-            } else {
-                ECS_HIDDEN.0 as u32
-            });
+        match self.kind {
+            CommandKind::OpenArchive => {
+                let show = matches!(
+                    analyze_selection(psiitemarray),
+                    Some((1, 1, _))
+                );
+                return Ok(if show {
+                    ECS_ENABLED.0 as u32
+                } else {
+                    ECS_HIDDEN.0 as u32
+                });
+            }
+            CommandKind::ExtractHere | CommandKind::ExtractSmart | CommandKind::ExtractTo => {
+                let show = match analyze_selection(psiitemarray) {
+                    Some((count, archive_count, _)) => {
+                        count >= 1 && (archive_count == count.min(64) || archive_count >= 1 && count <= 64 && archive_count == count)
+                    }
+                    None => false,
+                };
+                return Ok(if show {
+                    ECS_ENABLED.0 as u32
+                } else {
+                    ECS_HIDDEN.0 as u32
+                });
+            }
+            _ => {}
         }
         Ok(ECS_ENABLED.0 as u32)
     }
@@ -357,6 +406,7 @@ impl SubCommandEnum {
         DLL_REF_COUNT.fetch_add(1, Ordering::Relaxed);
         let kinds = [
             CommandKind::OpenArchive,
+            CommandKind::ExtractHere,
             CommandKind::ExtractSmart,
             CommandKind::ExtractTo,
             CommandKind::Compress,

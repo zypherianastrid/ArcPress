@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Badge,
   Banner,
@@ -10,6 +10,7 @@ import {
   NumberField,
   PathField,
   ScrollArea,
+  SegmentedControl,
   Select,
   Slider,
   Stack,
@@ -203,22 +204,6 @@ export function SettingsView() {
     }).catch(() => {});
   }, [accelMode, gpuBackend, maxVramPercent, gpuCpuFallback, gpuAdaptiveBalance, multiGpuEnabled]);
 
-  const handleChipKeyDown = (event: KeyboardEvent<HTMLElement>, onActivate: () => void) => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      onActivate();
-    } else if (event.key === ' ') {
-      event.preventDefault();
-    }
-  };
-
-  const handleChipKeyUp = (event: KeyboardEvent<HTMLElement>, onActivate: () => void) => {
-    if (event.key === ' ') {
-      event.preventDefault();
-      onActivate();
-    }
-  };
-
   const handleToggleExplorerMenu = async (next: boolean) => {
     try {
       const status = await syncExplorerContextMenu(next);
@@ -284,120 +269,89 @@ export function SettingsView() {
 
       <ScrollArea style={{ flex: 1 }}>
         <Stack gap="14px" style={{ paddingRight: '10px', paddingBottom: '12px' }}>
-          {/* 1. Appearance & Accessibility */}
-          <Box className="ap-card" style={{ padding: '18px' }}>
-            <Stack gap="14px">
-              <Text variant="title">{t.settings.appearanceTitle}</Text>
+          {/* 1. Appearance & Accessibility (matches Pengaturan.dc.html) */}
+          <Box className="ap-card" style={{ padding: '20px' }}>
+            <Stack gap="10px">
+              <Text weight="semibold" style={{ fontSize: '15px', marginBottom: '4px' }}>
+                {t.settings.appearanceTitle}
+              </Text>
 
-              <Stack direction="row" align="center" gap="12px" wrap="wrap">
-                <Text tone="muted" style={{ minWidth: '130px' }}>
+              <Stack direction="row" align="center" gap="20px" style={{ minHeight: '44px' }} wrap="wrap">
+                <Text variant="caption" weight="medium" tone="muted" style={{ width: '120px', flex: 'none' }}>
                   {t.shell.themeLabel}
                 </Text>
-                <Stack direction="row" gap="8px" wrap="wrap">
-                  {THEMES.map((item) => (
-                    <Box
-                      key={item.id}
-                      role="button"
-                      tabIndex={0}
-                      aria-pressed={theme === item.id}
-                      data-testid={`preview-theme-${item.id}`}
-                      data-active={theme === item.id ? 'true' : 'false'}
-                      className="ap-chip"
-                      onClick={() => setTheme(item.id)}
-                      onKeyDown={(e) => handleChipKeyDown(e, () => setTheme(item.id))}
-                      onKeyUp={(e) => handleChipKeyUp(e, () => setTheme(item.id))}
-                    >
-                      <Text>{locale === 'en' ? item.labelEn : item.labelId}</Text>
-                    </Box>
-                  ))}
-                </Stack>
+                <SegmentedControl
+                  value={theme}
+                  onChange={setTheme}
+                  data-testid="preview-theme"
+                  options={THEMES.map((item) => ({
+                    value: item.id,
+                    label: locale === 'en' ? item.labelEn : item.labelId,
+                  }))}
+                />
               </Stack>
 
-              <Stack direction="row" align="center" gap="12px" wrap="wrap">
-                <Text tone="muted" style={{ minWidth: '130px' }}>
+              <Stack direction="row" align="center" gap="20px" style={{ minHeight: '44px' }} wrap="wrap">
+                <Text variant="caption" weight="medium" tone="muted" style={{ width: '120px', flex: 'none' }}>
                   {t.settings.accentLabel}
                 </Text>
-                <Stack direction="row" gap="8px" wrap="wrap">
-                  {ACCENTS.map((item) => (
-                    <Box
-                      key={item.id}
-                      role="button"
-                      tabIndex={0}
-                      aria-pressed={accent === item.id}
-                      data-testid={`preview-accent-${item.id}`}
-                      data-active={accent === item.id ? 'true' : 'false'}
-                      className="ap-chip"
-                      onClick={() => setAccent(item.id)}
-                      onKeyDown={(e) => handleChipKeyDown(e, () => setAccent(item.id))}
-                      onKeyUp={(e) => handleChipKeyUp(e, () => setAccent(item.id))}
-                    >
-                      <Text>{locale === 'en' ? item.labelEn : item.labelId}</Text>
-                    </Box>
-                  ))}
-                </Stack>
+                <SegmentedControl
+                  value={accent}
+                  onChange={setAccent}
+                  data-testid="preview-accent"
+                  options={ACCENTS.map((item) => ({
+                    value: item.id,
+                    label: locale === 'en' ? item.labelEn : item.labelId,
+                  }))}
+                />
               </Stack>
 
-              <Stack direction="row" align="center" gap="12px" wrap="wrap">
-                <Text tone="muted" style={{ minWidth: '130px' }}>
+              <Stack direction="row" align="center" gap="20px" style={{ minHeight: '44px' }} wrap="wrap">
+                <Text variant="caption" weight="medium" tone="muted" style={{ width: '120px', flex: 'none' }}>
                   {t.shell.densityLabel}
                 </Text>
-                <Stack direction="row" gap="8px" wrap="wrap">
-                  {DENSITIES.map((item) => (
-                    <Box
-                      key={item.id}
-                      role="button"
-                      tabIndex={0}
-                      aria-pressed={density === item.id}
-                      data-testid={`preview-density-${item.id}`}
-                      data-active={density === item.id ? 'true' : 'false'}
-                      className="ap-chip"
-                      onClick={() => setDensity(item.id)}
-                      onKeyDown={(e) => handleChipKeyDown(e, () => setDensity(item.id))}
-                      onKeyUp={(e) => handleChipKeyUp(e, () => setDensity(item.id))}
-                    >
-                      <Text>{locale === 'en' ? item.labelEn : item.labelId}</Text>
-                    </Box>
-                  ))}
-                </Stack>
+                <SegmentedControl
+                  value={density}
+                  onChange={setDensity}
+                  data-testid="preview-density"
+                  options={DENSITIES.map((item) => ({
+                    value: item.id,
+                    label: locale === 'en' ? item.labelEn : item.labelId,
+                  }))}
+                />
               </Stack>
 
-              <Stack direction="row" align="center" gap="12px" wrap="wrap">
-                <Text tone="muted" style={{ minWidth: '130px' }}>
+              <Stack direction="row" align="center" gap="20px" style={{ minHeight: '44px' }} wrap="wrap">
+                <Text variant="caption" weight="medium" tone="muted" style={{ width: '120px', flex: 'none' }}>
                   {t.shell.motionLabel}
                 </Text>
-                <Box
-                  role="button"
-                  tabIndex={0}
-                  aria-pressed={reducedMotion}
-                  data-testid="preview-reduced-motion"
-                  data-active={reducedMotion ? 'true' : 'false'}
-                  className="ap-chip"
-                  onClick={() => setReducedMotion(!reducedMotion)}
-                  onKeyDown={(e) => handleChipKeyDown(e, () => setReducedMotion(!reducedMotion))}
-                  onKeyUp={(e) => handleChipKeyUp(e, () => setReducedMotion(!reducedMotion))}
-                >
-                  <Text>{reducedMotion ? 'Reduced' : 'Standard'}</Text>
-                </Box>
+                <SegmentedControl<'standard' | 'reduced'>
+                  value={reducedMotion ? 'reduced' : 'standard'}
+                  onChange={(v) => setReducedMotion(v === 'reduced')}
+                  options={[
+                    { value: 'standard', label: 'Standard', testId: 'preview-motion-standard' },
+                    {
+                      value: 'reduced',
+                      label: locale === 'en' ? 'Reduced' : 'Dikurangi',
+                      testId: 'preview-reduced-motion',
+                    },
+                  ]}
+                />
+              </Stack>
 
-                <Text tone="muted" style={{ marginLeft: '12px' }}>
+              <Stack direction="row" align="center" gap="20px" style={{ minHeight: '44px' }} wrap="wrap">
+                <Text variant="caption" weight="medium" tone="muted" style={{ width: '120px', flex: 'none' }}>
                   {t.shell.langLabel}
                 </Text>
-                {LOCALES.map((item) => (
-                  <Box
-                    key={item.id}
-                    role="button"
-                    tabIndex={0}
-                    aria-pressed={locale === item.id}
-                    data-testid={`preview-locale-${item.id}`}
-                    data-active={locale === item.id ? 'true' : 'false'}
-                    className="ap-chip"
-                    onClick={() => setLocale(item.id)}
-                    onKeyDown={(e) => handleChipKeyDown(e, () => setLocale(item.id))}
-                    onKeyUp={(e) => handleChipKeyUp(e, () => setLocale(item.id))}
-                  >
-                    <Text>{item.label}</Text>
-                  </Box>
-                ))}
+                <SegmentedControl
+                  value={locale}
+                  onChange={setLocale}
+                  data-testid="preview-locale"
+                  options={LOCALES.map((item) => ({
+                    value: item.id,
+                    label: item.label,
+                  }))}
+                />
               </Stack>
             </Stack>
           </Box>

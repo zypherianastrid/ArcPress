@@ -7,6 +7,7 @@ import {
   Icon,
   IconButton,
   ProgressBar,
+  ScrollArea,
   Stack,
   Text,
   useToastStore,
@@ -36,6 +37,14 @@ export interface QuickCompressViewProps {
   onExpandToFull: () => void;
 }
 
+interface BatchItemState {
+  sourcePath: string;
+  targetArchive: string;
+  jobId: string | null;
+  donePath: string | null;
+  error: ReturnType<typeof localizeError> | null;
+}
+
 export function QuickCompressView({
   paths,
   format,
@@ -49,44 +58,11 @@ export function QuickCompressView({
   const upsertEvent = useJobStore((s) => s.upsertEvent);
   const jobsMap = useJobStore((s) => s.jobs);
 
-  const [activeJobId, setActiveJobId] = useState<string | null>(null);
-  const [donePath, setDonePath] = useState<string | null>(null);
-  const [errorInfo, setErrorInfo] = useState<ReturnType<typeof localizeError> | null>(null);
-  const startedKeyRef = useRef<string>('');
-
-  const primarySource = paths[0] ?? '';
-  const targetArchive = proposeOutputArchivePath(primarySource, format);
-  const sourceName = splitPathDirAndName(primarySource).name || primarySource;
+  const [itemsMap, setItemsMap] = useState<Record<string, BatchItemState>>({});
+  const startedKeysRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (paths.length === 0) return;
-    const runKey = `${format}:${paths.join('|')}`;
-    if (startedKeyRef.current === runKey) return;
-    startedKeyRef.current = runKey;
-
-    setDonePath(null);
-    setErrorInfo(null);
-
-    if (!isTauriRuntime()) {
-      const simId = `quick-compress-${Date.now()}`;
-      setActiveJobId(simId);
-      upsertEvent({
-        jobId: simId,
-        kind: 'create',
-        title: splitPathDirAndName(targetArchive).name,
-        status: 'completed',
-        percent: 100,
-        processedBytes: 4096,
-        totalBytes: 4096,
-        speedBytesPerSec: 120 * 1024 * 1024,
-        etaSeconds: 0,
-        currentFile: null,
-        outputPath: targetArchive,
-        error: null,
-      });
-      setDonePath(targetArchive);
-      return;
-    }
 
     const level =
       format === 'rar'
@@ -98,68 +74,160 @@ export function QuickCompressView({
             : 5;
     const method = format === 'rar' ? 'store' : 'auto';
 
-    void createArchiveJob(
-      {
-        sources: paths,
-        outputPath: targetArchive,
-        format,
-        level,
-        method,
-        threads: defaultThreads,
-        includePatterns: [],
-        excludePatterns: [],
-        ignoreHidden: false,
-        deleteSourceAfter: false,
-        password: null,
-        encryptFilenames: false,
-        solidArchive: format === 'sevenZ',
-        dictionarySizeMb: format === 'sevenZ' ? 16 : 0,
-        splitVolumeBytes: 0,
-      },
-      (ev) => {
-        upsertEvent(ev);
-        if (ev.status === 'completed') {
-          const out = ev.outputPath ?? targetArchive;
-          setDonePath(out);
-          pushToast({
-            tone: 'success',
-            title: t.create.doneTitle,
-            description: splitPathDirAndName(out).name,
-          });
-        } else if (ev.status === 'failed' && ev.error) {
-          const loc = localizeError(ev.error, locale);
-          setErrorInfo(loc);
-          pushToast({ tone: 'danger', title: loc.title, description: loc.description });
-        }
-      }
-    )
-      .then((id) => setActiveJobId(id))
-      .catch((err) => {
-        const loc = localizeError(err, locale);
-        setErrorInfo(loc);
-        pushToast({ tone: 'danger', title: loc.title, description: loc.description });
-      });
-  }, [paths, format, targetArchive, defaultPreset, defaultThreads, locale, pushToast, t.create.doneTitle, upsertEvent]);
+    paths.forEach((sourcePath, idx) => {
+      const key = `${format}:${sourcePath}`;
+      if (startedKeysRef.current.has(key)) return;
+      startedKeysRef.current.add(key);
 
-  const activeJob = activeJobId ? jobsMap[activeJobId] : undefined;
-  const isRunning =
-    activeJob?.status === 'running' ||
-    activeJob?.status === 'queued' ||
-    activeJob?.status === 'paused';
+      const targetArchive = proposeOutputArchivePath(sourcePath, format);
+      setItemsMap((prev) => ({
+        ...prev,
+        [key]: {
+          sourcePath,
+          targetArchive,
+          jobId: null,
+          donePath: null,
+          error: null,
+        },
+      }));
+
+      if (!isTauriRuntime()) {
+        const simId = `quick-compress-${Date.now()}-${idx}`;
+        setItemsMap((prev) => ({
+          ...prev,
+          [key]: {
+            sourcePath,
+            targetArchive,
+            jobId: simId,
+            donePath: targetArchive,
+            error: null,
+          },
+        }));
+        upsertEvent({
+          jobId: simId,
+          kind: 'create',
+          title: splitPathDirAndName(targetArchive).name,
+          status: 'completed',
+          percent: 100,
+          processedBytes: 4096,
+          totalBytes: 4096,
+          speedBytesPerSec: 120 * 1024 * 1024,
+          etaSeconds: 0,
+          currentFile: null,
+          outputPath: targetArchive,
+          error: null,
+        });
+        return;
+      }
+
+      void createArchiveJob(
+        {
+          sources: [sourcePath],
+          outputPath: targetArchive,
+          format,
+          level,
+          method,
+          threads: defaultThreads,
+          includePatterns: [],
+          excludePatterns: [],
+          ignoreHidden: false,
+          deleteSourceAfter: false,
+          password: null,
+          encryptFilenames: false,
+          solidArchive: format === 'sevenZ',
+          dictionarySizeMb: format === 'sevenZ' ? 16 : 0,
+          splitVolumeBytes: 0,
+        },
+        (ev) => {
+          upsertEvent(ev);
+          if (ev.status === 'completed') {
+            const finalPath = ev.outputPath ?? targetArchive;
+            setItemsMap((prev) => ({
+              ...prev,
+              [key]: {
+                ...(prev[key] ?? { sourcePath, targetArchive, jobId: ev.jobId, error: null }),
+                donePath: finalPath,
+              },
+            }));
+          } else if (ev.status === 'failed' && ev.error) {
+            const loc = localizeError(ev.error, locale);
+            setItemsMap((prev) => ({
+              ...prev,
+              [key]: {
+                ...(prev[key] ?? { sourcePath, targetArchive, jobId: ev.jobId, donePath: null }),
+                error: loc,
+              },
+            }));
+          }
+        }
+      )
+        .then((jobId) => {
+          setItemsMap((prev) => ({
+            ...prev,
+            [key]: {
+              ...(prev[key] ?? { sourcePath, targetArchive, donePath: null, error: null }),
+              jobId,
+            },
+          }));
+        })
+        .catch((err) => {
+          const loc = localizeError(err, locale);
+          setItemsMap((prev) => ({
+            ...prev,
+            [key]: {
+              ...(prev[key] ?? { sourcePath, targetArchive, jobId: null, donePath: null }),
+              error: loc,
+            },
+          }));
+          pushToast({ tone: 'danger', title: loc.title, description: loc.description });
+        });
+    });
+  }, [paths, format, defaultPreset, defaultThreads, locale, upsertEvent, pushToast]);
+
+  const ext = formatExtension(format);
+  const isBatch = paths.length > 1;
+  const rows = paths.map((p) => {
+    const key = `${format}:${p}`;
+    return (
+      itemsMap[key] ?? {
+        sourcePath: p,
+        targetArchive: proposeOutputArchivePath(p, format),
+        jobId: null,
+        donePath: null,
+        error: null,
+      }
+    );
+  });
+  const doneCount = rows.filter((r) => Boolean(r.donePath)).length;
+  const firstDone = rows.find((r) => Boolean(r.donePath))?.donePath ?? null;
+  const singleRow = rows[0];
+  const singleJob = singleRow?.jobId ? jobsMap[singleRow.jobId] : undefined;
+  const singleRunning =
+    singleJob?.status === 'running' || singleJob?.status === 'queued' || singleJob?.status === 'paused';
 
   return (
     <Stack gap="14px" flex={1} style={{ minHeight: 0 }} data-testid="quick-compress-window">
       <Stack direction="row" align="center" justify="space-between" gap="10px">
         <Stack direction="row" align="center" gap="10px" style={{ minWidth: 0, flex: 1 }}>
-          <Icon name="archive" size={20} style={{ color: 'var(--accent)' }} />
+          <Box className="ap-file-icon" aria-hidden="true">
+            <Icon name="archive" size={18} />
+          </Box>
           <Stack gap="2px" style={{ minWidth: 0, flex: 1 }}>
             <Text as="h1" variant="title" truncate>
-              {locale === 'en'
-                ? `Compressing to .${formatExtension(format)}`
-                : `Mengompres ke .${formatExtension(format)}`}
+              {isBatch
+                ? locale === 'en'
+                  ? `Batch Compress (${paths.length} items) → .${ext}`
+                  : `Batch Kompres (${paths.length} item) → .${ext}`
+                : locale === 'en'
+                  ? `Compressing to .${ext}`
+                  : `Mengompres ke .${ext}`}
             </Text>
             <Text variant="caption" tone="muted" truncate>
-              {paths.length > 1 ? `${paths.length} item (${sourceName}…)` : sourceName}
+              {isBatch
+                ? locale === 'en'
+                  ? `${doneCount}/${paths.length} separate archives ready`
+                  : `${doneCount}/${paths.length} arsip terpisah selesai`
+                : splitPathDirAndName(singleRow?.sourcePath ?? '').name}
             </Text>
           </Stack>
         </Stack>
@@ -168,79 +236,145 @@ export function QuickCompressView({
         </Button>
       </Stack>
 
-      <Box className="ap-card" style={{ padding: '14px' }}>
-        <Stack gap="10px">
-          <Stack direction="row" justify="space-between" align="center">
-            <Text variant="caption" tone="muted">
-              {locale === 'en' ? 'Output archive' : 'Arsip tujuan'}
-            </Text>
-            <Badge tone={donePath ? 'success' : errorInfo ? 'danger' : 'running'}>
-              {donePath
-                ? locale === 'en'
-                  ? 'Done'
-                  : 'Selesai'
-                : errorInfo
+      {!isBatch && singleRow ? (
+        <Box className="ap-card" style={{ padding: '16px' }}>
+          <Stack gap="10px">
+            <Stack direction="row" justify="space-between" align="center">
+              <Text variant="caption" tone="muted">
+                {locale === 'en' ? 'Output archive' : 'Arsip tujuan'}
+              </Text>
+              <Badge tone={singleRow.donePath ? 'success' : singleRow.error ? 'danger' : 'running'}>
+                {singleRow.donePath
                   ? locale === 'en'
-                    ? 'Failed'
-                    : 'Gagal'
-                  : locale === 'en'
-                    ? 'Compressing…'
-                    : 'Mengompres…'}
-            </Badge>
-          </Stack>
-          <Text variant="mono" truncate>
-            {donePath ?? targetArchive}
-          </Text>
-
-          {isRunning && activeJob ? (
-            <Stack gap="6px">
-              <Stack direction="row" justify="space-between" align="center">
-                <Text variant="caption" tone="muted" truncate style={{ maxWidth: '65%' }}>
-                  {activeJob.currentFile ?? activeJob.title}
-                </Text>
-                <Text variant="caption" tone="muted">
-                  {Math.round(activeJob.percent)}% · {formatSpeed(activeJob.speedBytesPerSec, locale)} · ETA{' '}
-                  {formatEta(activeJob.etaSeconds)}
-                </Text>
-              </Stack>
-              <Stack direction="row" align="center" gap="8px">
-                <Box style={{ flex: 1 }}>
-                  <ProgressBar value={activeJob.percent} />
-                </Box>
-                <IconButton
-                  icon="close"
-                  variant="danger"
-                  size="sm"
-                  label={t.create.cancel}
-                  onClick={() => void cancelJob(activeJob.jobId)}
-                />
-              </Stack>
+                    ? 'Done'
+                    : 'Selesai'
+                  : singleRow.error
+                    ? locale === 'en'
+                      ? 'Failed'
+                      : 'Gagal'
+                    : locale === 'en'
+                      ? 'Compressing…'
+                      : 'Mengompres…'}
+              </Badge>
             </Stack>
-          ) : null}
+            <Text variant="mono" truncate>
+              {singleRow.donePath ?? singleRow.targetArchive}
+            </Text>
 
-          {errorInfo ? (
-            <Banner
-              tone="danger"
-              title={errorInfo.title}
-              description={`${errorInfo.description} ${errorInfo.suggestion}`}
-            />
-          ) : null}
+            {singleRunning && singleJob ? (
+              <Stack gap="6px">
+                <Stack direction="row" justify="space-between" align="center">
+                  <Text variant="caption" tone="muted" truncate style={{ maxWidth: '65%' }}>
+                    {singleJob.currentFile ?? singleJob.title}
+                  </Text>
+                  <Text variant="caption" tone="muted">
+                    {Math.round(singleJob.percent)}% · {formatSpeed(singleJob.speedBytesPerSec, locale)} · ETA{' '}
+                    {formatEta(singleJob.etaSeconds)}
+                  </Text>
+                </Stack>
+                <Stack direction="row" align="center" gap="8px">
+                  <Box style={{ flex: 1 }}>
+                    <ProgressBar value={singleJob.percent} />
+                  </Box>
+                  <IconButton
+                    icon="close"
+                    variant="danger"
+                    size="sm"
+                    label={t.create.cancel}
+                    onClick={() => void cancelJob(singleJob.jobId)}
+                  />
+                </Stack>
+              </Stack>
+            ) : null}
 
-          {donePath ? (
+            {singleRow.error ? (
+              <Banner
+                tone="danger"
+                title={singleRow.error.title}
+                description={`${singleRow.error.description} ${singleRow.error.suggestion}`}
+              />
+            ) : null}
+
+            {singleRow.donePath ? (
+              <Stack direction="row" justify="end" gap="8px">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon="folder"
+                  onClick={() => void revealInExplorer(singleRow.donePath!)}
+                  data-testid="quick-compress-open-btn"
+                >
+                  {t.create.openFolder}
+                </Button>
+              </Stack>
+            ) : null}
+          </Stack>
+        </Box>
+      ) : (
+        <>
+          <ScrollArea style={{ flex: 1 }}>
+            <Stack gap="8px" style={{ paddingRight: '6px' }}>
+              {rows.map((row, idx) => {
+                const job = row.jobId ? jobsMap[row.jobId] : undefined;
+                const running =
+                  job?.status === 'running' || job?.status === 'queued' || job?.status === 'paused';
+                return (
+                  <Box
+                    key={row.sourcePath}
+                    className="ap-file-row"
+                    data-testid={`quick-compress-row-${idx}`}
+                    style={{ height: 'auto', flexDirection: 'column', alignItems: 'stretch', gap: '8px' }}
+                  >
+                    <Stack direction="row" align="center" gap="10px">
+                      <Box className="ap-file-icon" aria-hidden="true">
+                        <Icon name="archive" size={16} />
+                      </Box>
+                      <Stack flex={1} gap="2px" style={{ minWidth: 0 }}>
+                        <Text weight="semibold" truncate>
+                          {splitPathDirAndName(row.targetArchive).name}
+                        </Text>
+                        <Text variant="caption" tone="muted" truncate>
+                          {row.sourcePath}
+                        </Text>
+                      </Stack>
+                      <Badge tone={row.donePath ? 'success' : row.error ? 'danger' : 'running'}>
+                        {row.donePath
+                          ? locale === 'en'
+                            ? 'Done'
+                            : 'Selesai'
+                          : row.error
+                            ? locale === 'en'
+                              ? 'Failed'
+                              : 'Gagal'
+                            : `${Math.round(job?.percent ?? 0)}%`}
+                      </Badge>
+                    </Stack>
+                    {running && job ? <ProgressBar value={job.percent} /> : null}
+                    {row.error ? (
+                      <Text variant="caption" tone="danger">
+                        {row.error.title}: {row.error.description}
+                      </Text>
+                    ) : null}
+                  </Box>
+                );
+              })}
+            </Stack>
+          </ScrollArea>
+          {firstDone ? (
             <Stack direction="row" justify="end" gap="8px">
               <Button
                 size="sm"
                 variant="primary"
                 icon="folder"
-                onClick={() => void revealInExplorer(donePath)}
+                onClick={() => void revealInExplorer(firstDone)}
                 data-testid="quick-compress-open-btn"
               >
                 {t.create.openFolder}
               </Button>
             </Stack>
           ) : null}
-        </Stack>
-      </Box>
+        </>
+      )}
     </Stack>
   );
 }

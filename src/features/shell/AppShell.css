@@ -27,22 +27,21 @@
 
   .ap-sidebar {
     width: var(--sidebar-width);
-    padding: 14px 10px;
+    padding: 16px 12px;
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    border-right: 1px solid var(--border-subtle);
+    gap: 4px;
+    border-right: none;
     flex: none;
     position: relative;
-    transition: width var(--duration-base) var(--ease-standard),
-      border-color var(--duration-base) var(--ease-standard);
+    transition: width var(--duration-base) var(--ease-standard);
   }
 
   .ap-sidebar-nav-list {
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 4px;
   }
 
   .ap-sidebar-indicator {
@@ -52,7 +51,7 @@
     top: 0;
     height: var(--nav-item-height);
     border-radius: var(--radius-md);
-    background-color: var(--bg-elevated);
+    background-color: var(--accent-nav-bg);
     pointer-events: none;
     transition: transform var(--duration-base) var(--ease-out),
       background-color var(--duration-base) var(--ease-standard);
@@ -65,9 +64,9 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 0 10px;
+    padding: 0 12px;
     border-radius: var(--radius-md);
-    color: var(--text-muted);
+    color: var(--text-nav);
     cursor: pointer;
     transition: color var(--duration-fast) var(--ease-standard),
       transform var(--duration-fast) var(--ease-out);
@@ -79,7 +78,8 @@
   }
 
   .ap-nav-item[data-active='true'] {
-    color: var(--text-primary);
+    color: var(--accent-nav-fg);
+    font-weight: var(--font-semibold);
   }
 
   .ap-nav-item:active {
@@ -88,13 +88,17 @@
 
   .ap-workspace {
     flex: 1;
-    padding: var(--workspace-pad-y) var(--workspace-pad-x);
+    padding: var(--workspace-pad-y) var(--workspace-pad-x) 20px 12px;
     display: flex;
     flex-direction: column;
     gap: var(--workspace-gap);
     min-width: 0;
     min-height: 0;
     overflow: hidden;
+  }
+
+  .ap-window[data-mini='true'] .ap-workspace {
+    padding: 14px 20px 16px;
   }
 
   .ap-view-panel {
@@ -108,11 +112,22 @@
 
   .ap-card {
     background-color: var(--bg-surface);
-    border: 1px solid var(--border-default);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-xl);
-    padding: 18px;
+    padding: 20px;
     transition: background-color var(--duration-base) var(--ease-standard),
       border-color var(--duration-base) var(--ease-standard);
+  }
+
+  .ap-footer-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border-radius: var(--radius-xl);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    flex: none;
   }
 
   .ap-chip {
@@ -154,11 +169,10 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 8px 16px;
-    border-top: 1px solid var(--border-subtle);
+    padding: 8px 20px;
+    border-top: none;
     color: var(--text-muted);
     font-size: var(--text-sm);
-    transition: height var(--duration-base) var(--ease-standard),
-      border-color var(--duration-base) var(--ease-standard);
+    transition: height var(--duration-base) var(--ease-standard);
   }
 }

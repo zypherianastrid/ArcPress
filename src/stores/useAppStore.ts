@@ -366,7 +366,7 @@ export const useAppStore = create<AppState>((set) => {
     isMaximized: false,
     commandPaletteOpen: false,
     runtimeMeta: {
-      version: '1.1.0',
+      version: '1.2.0',
       platform: 'windows',
       arch: 'x86_64',
       threads: 8,

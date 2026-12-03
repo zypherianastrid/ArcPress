@@ -4,11 +4,11 @@
     display: grid;
     grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    padding: 0 14px;
+    padding: 0 16px;
     gap: 10px;
-    border-bottom: 1px solid var(--border-subtle);
     color: var(--text-muted);
-    background-color: var(--bg-app);
+    background-color: var(--bg-surface);
+    border-bottom: 1px solid var(--border-subtle);
     flex: none;
     transition: height var(--duration-base) var(--ease-standard),
       background-color var(--duration-base) var(--ease-standard),
@@ -53,14 +53,17 @@
   }
 
   .ap-titlebar-logo {
-    width: 20px;
-    height: 20px;
+    width: 24px;
+    height: 24px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: var(--radius-xs);
+    border-radius: 8px;
+    background-color: var(--accent);
+    color: var(--accent-contrast);
     flex: none;
     overflow: hidden;
+    transition: background-color var(--duration-fast) var(--ease-standard);
   }
 
   .ap-titlebar-drag-spacer {
@@ -73,13 +76,13 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: var(--control-height-sm);
-    width: 300px;
+    height: 32px;
+    width: 360px;
     max-width: 40vw;
-    padding: 4px 12px;
-    border-radius: var(--radius-md);
-    background-color: var(--bg-surface);
-    border: 1px solid var(--border-default);
+    padding: 0 8px 0 14px;
+    border-radius: var(--radius-pill);
+    background-color: var(--bg-sunken);
+    border: 1px solid transparent;
     color: var(--text-muted);
     cursor: pointer;
     flex: none;
@@ -102,14 +105,14 @@
   .ap-titlebar-controls {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
     flex: none;
   }
 
   .ap-titlebar-winbtn {
-    width: 32px;
+    width: 28px;
     height: 28px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-pill);
     display: inline-flex;
     align-items: center;
     justify-content: center;

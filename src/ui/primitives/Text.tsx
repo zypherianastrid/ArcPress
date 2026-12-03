@@ -3,7 +3,7 @@ import { Box, type BoxProps } from './Box';
 
 export type TextVariant = 'h1' | 'h2' | 'title' | 'body' | 'caption' | 'mono';
 export type TextTone = 'primary' | 'muted' | 'accent' | 'danger' | 'success';
-export type TextWeight = 'regular' | 'medium' | 'semibold';
+export type TextWeight = 'regular' | 'medium' | 'semibold' | 'bold';
 
 export interface TextProps extends Omit<BoxProps, 'as'> {
   as?: 'span' | 'div' | 'h1' | 'h2' | 'h3';
@@ -16,7 +16,8 @@ export interface TextProps extends Omit<BoxProps, 'as'> {
 const variantStyles: Record<TextVariant, React.CSSProperties> = {
   h1: {
     fontSize: 'var(--text-xl)',
-    fontWeight: 'var(--font-semibold)',
+    fontWeight: 'var(--font-bold)',
+    letterSpacing: '-0.01em',
     lineHeight: 'var(--leading-tight)',
   },
   h2: {
@@ -57,6 +58,7 @@ const weightMap: Record<TextWeight, string> = {
   regular: 'var(--font-regular)',
   medium: 'var(--font-medium)',
   semibold: 'var(--font-semibold)',
+  bold: 'var(--font-bold)',
 };
 
 export const Text = forwardRef<HTMLElement, TextProps>(function Text(

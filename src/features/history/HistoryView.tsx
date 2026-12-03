@@ -182,15 +182,17 @@ export function HistoryView({ onOpenInBrowse }: HistoryViewProps) {
         />
       </Stack>
 
-      <ScrollArea style={{ flex: 1 }}>
-        {filtered.length === 0 ? (
+      {filtered.length === 0 ? (
+        <Box className="ap-card" style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
           <EmptyState
             icon="history"
             title={t.history.emptyTitle}
             description={t.history.emptyDesc}
           />
-        ) : (
-          <Stack gap="10px" style={{ paddingRight: '10px' }}>
+        </Box>
+      ) : (
+        <ScrollArea style={{ flex: 1 }}>
+          <Stack gap="6px" style={{ paddingRight: '10px' }}>
             {filtered.map((item) => {
               const badgeTone =
                 item.status === 'completed'
@@ -217,17 +219,16 @@ export function HistoryView({ onOpenInBrowse }: HistoryViewProps) {
                   key={item.id}
                   className="ap-file-row"
                   data-testid={`history-row-${item.id}`}
-                  style={{ height: 'auto', padding: '12px 14px' }}
                 >
                   <Box className="ap-file-icon" aria-hidden="true">
                     <Icon
                       name={item.kind === 'extract' ? 'extract' : 'archive'}
-                      size={16}
+                      size={18}
                     />
                   </Box>
                   <Stack flex={1} gap="2px" style={{ minWidth: 0 }}>
-                    <Stack direction="row" align="center" gap="8px">
-                      <Text weight="medium" truncate>
+                    <Stack direction="row" align="center" gap="10px">
+                      <Text weight="semibold" truncate>
                         {item.title}
                       </Text>
                       <Badge tone={badgeTone}>{badgeText}</Badge>
@@ -273,8 +274,8 @@ export function HistoryView({ onOpenInBrowse }: HistoryViewProps) {
               );
             })}
           </Stack>
-        )}
-      </ScrollArea>
+        </ScrollArea>
+      )}
 
       <ConfirmDialog
         open={confirmClearOpen}

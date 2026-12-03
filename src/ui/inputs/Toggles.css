@@ -106,10 +106,10 @@
   }
 
   .ap-switch-track {
-    width: 34px;
-    height: 20px;
-    border-radius: 10px;
-    background-color: var(--border-control);
+    width: 38px;
+    height: 22px;
+    border-radius: var(--radius-pill);
+    background-color: #cbd2db;
     position: relative;
     flex: none;
     transition: background-color var(--duration-fast) var(--ease-standard),
@@ -126,12 +126,13 @@
 
   .ap-switch-thumb {
     position: absolute;
-    left: 2px;
-    top: 2px;
+    left: 3px;
+    top: 3px;
     width: 16px;
     height: 16px;
-    border-radius: 8px;
-    background-color: var(--text-muted);
+    border-radius: 50%;
+    background-color: #ffffff;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.14);
     transform: translateX(0);
     transition: transform var(--duration-base) var(--ease-spring),
       background-color var(--duration-fast) var(--ease-standard),
@@ -139,11 +140,11 @@
   }
 
   .ap-switch-row:hover:not([aria-disabled='true']) .ap-switch-thumb {
-    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
   }
 
   .ap-switch-track[data-checked='true'] .ap-switch-thumb {
     background-color: #ffffff;
-    transform: translateX(14px);
+    transform: translateX(16px);
   }
 }

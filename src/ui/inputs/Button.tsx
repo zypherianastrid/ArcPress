@@ -6,7 +6,7 @@ import { Kbd } from '@/ui/primitives/Kbd';
 import './Button.css';
 
 export type ButtonVariant = 'secondary' | 'primary' | 'ghost' | 'danger';
-export type ButtonSize = 'md' | 'sm';
+export type ButtonSize = 'lg' | 'md' | 'sm';
 
 export interface ButtonProps {
   children: React.ReactNode;
@@ -82,7 +82,7 @@ export const Button = forwardRef<HTMLElement, ButtonProps>(function Button(
       ) : icon ? (
         <Icon name={icon} size={16} />
       ) : null}
-      <Text weight="medium" style={{ color: 'inherit' }}>
+      <Text weight="semibold" style={{ color: 'inherit' }}>
         {children}
       </Text>
       {shortcut ? <Kbd>{shortcut}</Kbd> : null}

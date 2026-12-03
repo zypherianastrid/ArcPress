@@ -186,26 +186,28 @@ export function QueueView() {
         </Stack>
       </Stack>
 
-      <ScrollArea style={{ flex: 1 }}>
-        {visibleJobs.length === 0 ? (
+      {visibleJobs.length === 0 ? (
+        <Box className="ap-card" style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
           <EmptyState
             icon="queue"
             title={t.queue.emptyTitle}
             description={t.queue.emptyDesc}
             action={
               <Stack direction="row" gap="8px">
-                <Button variant="primary" onClick={() => setActiveNav('create')}>
+                <Button size="lg" variant="primary" onClick={() => setActiveNav('create')}>
                   {t.create.title}
                 </Button>
                 {!isTauriRuntime() ? (
-                  <Button onClick={seedDemoQueue} data-testid="queue-seed-demo">
+                  <Button size="lg" onClick={seedDemoQueue} data-testid="queue-seed-demo">
                     {t.queue.seedDemoBtn}
                   </Button>
                 ) : null}
               </Stack>
             }
           />
-        ) : (
+        </Box>
+      ) : (
+        <ScrollArea style={{ flex: 1 }}>
           <Stack gap="12px" style={{ paddingRight: '10px' }}>
             {visibleJobs.map((job) => {
               const badge = statusBadgeFor(job.status, locale);
@@ -302,8 +304,8 @@ export function QueueView() {
               );
             })}
           </Stack>
-        )}
-      </ScrollArea>
+        </ScrollArea>
+      )}
     </Stack>
   );
 }

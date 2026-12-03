@@ -15,7 +15,7 @@
 
 <p align="center">
   <a href="https://github.com/zypherianastrid/ArchivePeak/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v1.1.0%20Windows%20x64-0067C0?style=for-the-badge&logo=windows" alt="Download Windows x64 Setup v1.1.0" />
+    <img src="https://img.shields.io/badge/Release-v1.2.0%20Windows%20x64-0067C0?style=for-the-badge&logo=windows" alt="Download Windows x64 Setup v1.2.0" />
   </a>
   <img src="https://img.shields.io/badge/Tauri-v2-24C8D8?style=for-the-badge&logo=tauri" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Rust-Native%20Engine-DEA584?style=for-the-badge&logo=rust" alt="Rust Core" />
@@ -28,8 +28,13 @@
 
 **ArchivePeak** is a fast, native desktop archive manager designed for Windows x64. All archive I/O, compression, decompression, cryptography, checksums, and GPU acceleration run in a native Rust core while keeping the React UI responsive and decoupled via Tauri IPC.
 
-### Key Highlights (v1.1.0)
+### Key Highlights (v1.2.0)
 
+- **Clean Light-Shell UI Redesign & Automatic Windows DWM Accent**:
+  - Redesigned interface around soft-slate surfaces (`#F6F7F9`), crisp white cards (`16px`–`20px` radius), pill segmented controls & navigation, unified `48px` titlebar with centered Command Palette trigger, and live **Automatic Windows Accent** synchronization from your Windows wallpaper/DWM (`#2A6F97` steel-blue fallback).
+- **Multi-Select Batch Compression & Batch Extraction (Explorer Context Menu)**:
+  - **Batch Quick Compress (Option A)**: Select multiple files/folders in Windows Explorer, right-click **ArchivePeak → Compress each to `.zip` / `.7z` / `.rar` / `.tar.zst`**, and create separate archives for each item in place (or combine them via `Add N items to archive...`).
+  - **Batch Extraction**: Select multiple archives and run **Batch Extract Here**, **Batch Extract to separate folders**, or **Batch Extract files...** with cross-process Explorer selection coalescing and Windows 11 `IExplorerCommand` + `MultiSelectModel=Player` (`> 15` items supported).
 - **Instant WinRAR-Style Mini-Window (Zero White Flash)**: Double-clicking `.zip`, `.rar`, `.7z`, `.7zip`, `.iso`, or split volumes opens a pre-sized compact quick-browse & one-click extract window with hidden-until-ready rendering (no white flash) and automatic same-folder extraction.
 - **Native `.rar` (RAR5) Creation Without WinRAR & Full `.iso` Support**:
   - **Built-in RAR5 Writer & Reader**: Create `.rar` (RAR5 Store with CRC32 & Unix timestamps) out-of-the-box **without WinRAR (`Rar.exe`) installed** (automatically delegates to `Rar.exe` if present for compressed/encrypted `.rar`), plus full RAR4/RAR5 browsing, integrity testing, preview, and extraction.
@@ -71,6 +76,14 @@
   <tr>
     <td><img src="docs/screenshots/08-mini-window.png" alt="Mini Window" width="100%"/></td>
     <td><img src="docs/screenshots/09-quick-compress.png" alt="Quick Compress Window" width="100%"/></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Batch Quick Compress (Separate Archives)</strong></td>
+    <td align="center"><strong>Batch Extract (Multi-Select Archives)</strong></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/10-batch-compress.png" alt="Batch Quick Compress" width="100%"/></td>
+    <td><img src="docs/screenshots/11-batch-extract.png" alt="Batch Extract" width="100%"/></td>
   </tr>
   <tr>
     <td align="center"><strong>Dual-Pane Archive &amp; Local Browser</strong></td>
@@ -129,9 +142,9 @@ Measured in offline Release mode (`opt-level = 3`, `lto = "fat"`, `codegen-units
 
 ## Installation (Windows 64-bit)
 
-Download the latest packaged 64-bit NSIS installer (with custom ArchivePeak branding & automatic Explorer context menu registration) from [**GitHub Releases (`v1.1.0`)**](https://github.com/zypherianastrid/ArchivePeak/releases/tag/v1.1.0):
+Download the latest packaged 64-bit NSIS installer (with custom ArchivePeak branding & automatic Explorer context menu registration) from [**GitHub Releases (`v1.2.0`)**](https://github.com/zypherianastrid/ArchivePeak/releases/tag/v1.2.0):
 
-- **`ArchivePeak_1.1.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
+- **`ArchivePeak_1.2.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
 
 > Optional GPU Codec Note: CUDA Driver &amp; OpenCL hardware detection, GPU entropy pre-screening/benchmarking, and VRAM budgeting work out of the box when compatible GPU drivers are installed. Full GPU lossless LZ4/Zstd/Deflate stream compression activates automatically if NVIDIA's redistributable `nvcomp64*.dll` is placed beside `archivepeak.exe` or in `%CUDA_PATH%\bin`; otherwise ArchivePeak seamlessly runs its `zlib-rs` AVX2 SIMD + `zstdmt` CPU fallback.
 
@@ -155,7 +168,7 @@ cd src-tauri\shell-ext
 cargo build --release
 cd ..\..
 
-# 3. Run Rust backend tests (102 tests)
+# 3. Run Rust backend tests (103 tests)
 cd src-tauri
 cargo test --lib
 cd ..

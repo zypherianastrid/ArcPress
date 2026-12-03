@@ -271,6 +271,7 @@ export function Slider({
 export interface SegmentedOption<T extends string> {
   value: T;
   label: string;
+  testId?: string;
 }
 
 export interface SegmentedControlProps<T extends string> {
@@ -325,7 +326,7 @@ export function SegmentedControl<T extends string>({
             role="tab"
             tabIndex={0}
             aria-selected={selected}
-            data-testid={testId ? `${testId}-${opt.value}` : undefined}
+            data-testid={opt.testId ?? (testId ? `${testId}-${opt.value}` : undefined)}
             className="ap-segmented-item"
             onClick={() => onChange(opt.value)}
             onKeyDown={(e) => handleKeyDown(idx, e)}

@@ -119,6 +119,35 @@ def run_mini_window_checks() -> None:
             assert "MyFolder.rar" in qc_win.inner_text()
             page.get_by_test_id("quick-compress-open-btn").wait_for(state="visible", timeout=3000)
 
+            # 5. Verify Option A Batch Compression (separate archive per selected item) & Batch Extraction
+            q_batch_zip = urllib.parse.urlencode(
+                {
+                    "quick": "zip",
+                    "paths": "D:\\Work\\FolderA|D:\\Work\\FolderB|D:\\Work\\Notes.txt",
+                }
+            )
+            page.goto(f"{BASE_URL}/?{q_batch_zip}", wait_until="networkidle")
+            qc_batch = page.get_by_test_id("quick-compress-window")
+            qc_batch.wait_for(state="visible", timeout=3000)
+            assert "FolderA.zip" in qc_batch.inner_text()
+            assert "FolderB.zip" in qc_batch.inner_text()
+            assert "Notes.zip" in qc_batch.inner_text()
+            page.get_by_test_id("quick-compress-row-2").wait_for(state="visible", timeout=2000)
+
+            q_batch_ext = urllib.parse.urlencode(
+                {
+                    "batchExtract": "smart",
+                    "paths": "D:\\Downloads\\Alpha.zip|D:\\Downloads\\Beta.7z",
+                }
+            )
+            page.goto(f"{BASE_URL}/?{q_batch_ext}", wait_until="networkidle")
+            be_win = page.get_by_test_id("batch-extract-window")
+            be_win.wait_for(state="visible", timeout=3000)
+            assert "Alpha.zip" in be_win.inner_text()
+            assert "Beta.7z" in be_win.inner_text()
+            page.get_by_test_id("batch-extract-row-1").wait_for(state="visible", timeout=2000)
+            page.get_by_test_id("batch-extract-open-btn").wait_for(state="visible", timeout=3000)
+
             assert_zero_forbidden_native(page)
             assert not errors, f"Uncaught page errors: {errors}"
             browser.close()

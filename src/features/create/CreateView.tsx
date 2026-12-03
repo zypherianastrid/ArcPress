@@ -572,10 +572,10 @@ export function CreateView({
           className="ap-card"
           style={{
             flex: 1,
-            padding: '16px',
+            padding: '20px',
             display: 'flex',
             flexDirection: 'column',
-            gap: '10px',
+            gap: '14px',
             minWidth: 0,
           }}
         >
@@ -602,7 +602,13 @@ export function CreateView({
             <Text variant="caption" tone={validationError ? 'danger' : 'muted'}>
               {validationError ?? `${sources.length} item · ${formatBytes(totalInputBytes, locale)}`}
             </Text>
-            <Button size="sm" variant="ghost" icon="folder" onClick={() => void handlePickFolder()}>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="folder"
+              style={{ color: 'var(--accent)' }}
+              onClick={() => void handlePickFolder()}
+            >
               {t.create.pickFolder}
             </Button>
           </Stack>
@@ -613,10 +619,11 @@ export function CreateView({
                 icon="archive"
                 title={t.create.emptyTitle}
                 description={t.create.emptyDesc}
+                chips={['7Z', 'ZIP', 'RAR', 'TAR.ZST', 'TAR.GZ', 'ISO']}
                 data-testid="create-empty-state"
               />
             ) : (
-              <Stack gap="8px" style={{ paddingRight: '10px' }}>
+              <Stack gap="6px" style={{ paddingRight: '10px' }}>
                 {sources.map((item, idx) => (
                   <Box
                     key={item.id}
@@ -624,25 +631,26 @@ export function CreateView({
                     data-testid={`create-file-row-${idx}`}
                   >
                     <Box className="ap-file-icon" aria-hidden="true">
-                      <Icon name={item.kindLabel === 'Folder' ? 'folder' : 'file'} size={16} />
+                      <Icon name={item.kindLabel === 'Folder' ? 'folder' : 'archive'} size={18} />
                     </Box>
-                    <Stack flex={1} style={{ minWidth: 0 }}>
-                      <Text truncate>{item.name}</Text>
+                    <Stack flex={1} gap="2px" style={{ minWidth: 0 }}>
+                      <Text weight="semibold" truncate>
+                        {item.name}
+                      </Text>
                       <Text variant="caption" tone="muted" truncate>
-                        {item.kindLabel}
+                        {item.kindLabel} · {formatBytes(item.sizeBytes, locale)}
                       </Text>
                     </Stack>
-                    <Text tone="muted" variant="caption">
-                      {formatBytes(item.sizeBytes, locale)}
-                    </Text>
-                    <IconButton
-                      icon="chevron-up"
-                      label={`Naikkan ${item.name}`}
-                      size="sm"
-                      disabled={idx === 0}
-                      data-testid={`create-file-up-${idx}`}
-                      onClick={() => moveItem(idx, -1)}
-                    />
+                    {sources.length > 1 ? (
+                      <IconButton
+                        icon="chevron-up"
+                        label={`Naikkan ${item.name}`}
+                        size="sm"
+                        disabled={idx === 0}
+                        data-testid={`create-file-up-${idx}`}
+                        onClick={() => moveItem(idx, -1)}
+                      />
+                    ) : null}
                     <IconButton
                       icon="close"
                       label={`Hapus ${item.name}`}
@@ -663,16 +671,18 @@ export function CreateView({
           className="ap-card"
           style={{
             width: '320px',
-            padding: '18px',
+            padding: '20px',
             display: 'flex',
             flexDirection: 'column',
             minHeight: 0,
             flex: 'none',
           }}
         >
-          <ScrollArea style={{ flex: 1, paddingRight: '8px' }}>
+          <ScrollArea style={{ flex: 1, paddingRight: '6px' }}>
             <Stack gap="16px">
-              <Text weight="semibold">{t.create.settingsTitle}</Text>
+              <Text weight="semibold" style={{ fontSize: '15px' }}>
+                {t.create.settingsTitle}
+              </Text>
 
               <Stack gap="6px">
                 <Text variant="caption" tone="muted">
@@ -902,8 +912,8 @@ export function CreateView({
         </Box>
       </Stack>
 
-      {/* Bottom Action Bar (matches Main.dc.html) */}
-      <Box className="ap-action-bar">
+      {/* Bottom Action Bar (matches Main.dc.html .ft) */}
+      <Box className="ap-footer-card">
         {isRunning && activeJob ? (
           <Stack gap="8px" flex={1}>
             <Stack direction="row" align="center" justify="space-between">
@@ -1012,6 +1022,7 @@ export function CreateView({
               </Text>
             </Stack>
             <Button
+              size="lg"
               variant="primary"
               shortcut="Ctrl+Enter"
               onClick={handleStartClick}

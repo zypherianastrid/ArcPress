@@ -15,7 +15,7 @@
 
 <p align="center">
   <a href="https://github.com/zypherianastrid/ArchivePeak/releases/latest">
-    <img src="https://img.shields.io/badge/Rilis-v1.1.0%20Windows%20x64-0067C0?style=for-the-badge&logo=windows" alt="Unduh Installer Windows x64 v1.1.0" />
+    <img src="https://img.shields.io/badge/Rilis-v1.2.0%20Windows%20x64-0067C0?style=for-the-badge&logo=windows" alt="Unduh Installer Windows x64 v1.2.0" />
   </a>
   <img src="https://img.shields.io/badge/Tauri-v2-24C8D8?style=for-the-badge&logo=tauri" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Rust-Engine%20Native-DEA584?style=for-the-badge&logo=rust" alt="Rust Core" />
@@ -28,8 +28,13 @@
 
 **ArchivePeak** adalah software pengelola arsip desktop untuk Windows x64 yang dirancang untuk kecepatan tinggi dan UI tetap responsif pada file besar. Seluruh proses I/O file, kompresi, ekstraksi, kriptografi, checksum, serta komputasi GPU berjalan di backend native Rust, sedangkan antarmuka React + TypeScript berkomunikasi secara asinkron melalui Tauri IPC.
 
-### Fitur Utama (v1.1.0)
+### Fitur Utama (v1.2.0)
 
+- **Redesign Antarmuka Light-Shell Modern & Warna Aksen Windows Dinamis**:
+  - Desain antarmuka baru dengan latar *soft-slate* (`#F6F7F9`), kartu putih beradius halus (`16px`–`20px`), tombol dan kontrol segmen berbentuk pill, bilah judul `48px` dengan pemicu *Command Palette*, serta sinkronisasi **Warna Aksen Windows Otomatis** mengikuti warna wallpaper/DWM (`#2A6F97` *steel-blue* sebagai fallback).
+- **Kompresi Batch & Ekstraksi Batch Multi-Seleksi dari Klik-Kanan Explorer**:
+  - **Batch Quick Compress (Arsip Terpisah per Item)**: Pilih banyak file atau folder sekaligus di Windows Explorer, klik kanan **ArchivePeak → Compress each to `.zip` / `.7z` / `.rar` / `.tar.zst`**, lalu kompres masing-masing menjadi arsip terpisah di tempat (atau gabungkan via `Add N items to archive...`).
+  - **Ekstraksi Batch**: Pilih banyak arsip lalu jalankan **Batch Extract Here**, **Batch Extract to separate folders**, atau **Batch Extract files...** dengan penggabungan multi-seleksi lintas proses (`MultiSelectModel=Player` > 15 item & `IExplorerCommand` Windows 11).
 - **Mini-Window Instan Tanpa Kedipan Putih (Zero White Flash)**: Klik ganda berkas `.zip`, `.rar`, `.7z`, `.7zip`, `.iso`, maupun arsip multi-part langsung menampilkan jendela ringkas yang sudah terukur rapi sebelum tampil di layar, lengkap dengan folder ekstrak otomatis di sebelah berkas asli.
 - **Buat `.rar` (RAR5) Native Tanpa WinRAR &amp; Dukungan Penuh `.iso`**:
   - **Penulis &amp; Pembaca RAR5 Bawaan**: Membuat berkas `.rar` (RAR5 Store + CRC32 + stempel waktu Unix) secara langsung **tanpa perlu menginstal WinRAR (`Rar.exe`)** (otomatis mendelegasikan ke `Rar.exe` jika tersedia untuk `.rar` terkompresi/terenkripsi), beserta jelajah, pratinjau, uji integritas, dan ekstraksi RAR4/RAR5.
@@ -68,6 +73,14 @@
   <tr>
     <td><img src="docs/screenshots/08-mini-window.png" alt="Mini Window" width="100%"/></td>
     <td><img src="docs/screenshots/09-quick-compress.png" alt="Quick Compress Folder" width="100%"/></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Batch Quick Compress (Arsip Terpisah per Item)</strong></td>
+    <td align="center"><strong>Batch Extract (Ekstrak Banyak Arsip Sekaligus)</strong></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/10-batch-compress.png" alt="Batch Quick Compress" width="100%"/></td>
+    <td><img src="docs/screenshots/11-batch-extract.png" alt="Batch Extract" width="100%"/></td>
   </tr>
   <tr>
     <td align="center"><strong>Browser Arsip Dual-Pane (Arsip ↔ Lokal)</strong></td>
@@ -126,9 +139,9 @@ Diukur pada build Release (`opt-level = 3`, `lto = "fat"`, `codegen-units = 1`) 
 
 ## Unduh Installer (Windows 64-bit)
 
-Unduh installer resmi 64-bit (NSIS) berikon ArchivePeak beserta registrasi menu klik-kanan Explorer dari [**GitHub Releases (`v1.1.0`)**](https://github.com/zypherianastrid/ArchivePeak/releases/tag/v1.1.0):
+Unduh installer resmi 64-bit (NSIS) berikon ArchivePeak beserta registrasi menu klik-kanan Explorer dari [**GitHub Releases (`v1.2.0`)**](https://github.com/zypherianastrid/ArchivePeak/releases/tag/v1.2.0):
 
-- **`ArchivePeak_1.1.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
+- **`ArchivePeak_1.2.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
 
 > Catatan Akselerasi GPU: Deteksi CUDA Driver &amp; OpenCL, pre-screening/benchmark entropi di GPU, dan manajemen batas VRAM berjalan otomatis pada GPU yang mendukung. Kompresi stream lossless penuh di GPU via NVIDIA nvCOMP aktif otomatis apabila `nvcomp64*.dll` diletakkan di sebelah `archivepeak.exe` atau di `%CUDA_PATH%\bin`; bila belum terpasang, ArchivePeak beralih mulus ke CPU SIMD (`zlib-rs` AVX2 + `zstdmt`).
 
@@ -145,7 +158,7 @@ cd src-tauri\shell-ext
 cargo build --release
 cd ..\..
 
-# 3. Jalankan seluruh uji backend Rust (102 test)
+# 3. Jalankan seluruh uji backend Rust (103 test)
 cd src-tauri
 cargo test --lib
 cd ..

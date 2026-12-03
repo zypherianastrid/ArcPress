@@ -11,18 +11,18 @@ export function Kbd({ children, className }: KbdProps) {
   return (
     <Box
       as="span"
-      className={className}
+      className={`ap-kbd ${className ?? ''}`}
       style={{
         display: 'inline-flex',
         alignItems: 'center',
         padding: '2px 6px',
         borderRadius: 'var(--radius-xs)',
-        backgroundColor: 'var(--bg-elevated)',
+        backgroundColor: 'var(--bg-surface)',
         color: 'var(--text-muted)',
         lineHeight: 1.2,
       }}
     >
-      <Text variant="caption" style={{ fontSize: 'var(--text-xs)' }}>
+      <Text variant="caption" style={{ fontSize: 'var(--text-xs)', color: 'inherit' }}>
         {children}
       </Text>
     </Box>

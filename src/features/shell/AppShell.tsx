@@ -8,6 +8,7 @@ import { CommandPalette, type CommandItem } from '@/ui/overlay/Overlays';
 import { TitleBar } from '@/ui/shell/TitleBar';
 import { CreateView } from '@/features/create/CreateView';
 import { QuickCompressView } from '@/features/create/QuickCompressView';
+import { BatchExtractView } from '@/features/extract/BatchExtractView';
 import { ExtractView } from '@/features/extract/ExtractView';
 import { BrowseView } from '@/features/browse/BrowseView';
 import { MiniArchiveView } from '@/features/browse/MiniArchiveView';
@@ -68,6 +69,8 @@ const DYNAMIC_ACCENT_PROPS = [
   '--accent-active',
   '--accent-contrast',
   '--accent-subtle',
+  '--accent-nav-bg',
+  '--accent-nav-fg',
   '--status-running-fg',
   '--status-running-bg',
 ] as const;
@@ -113,16 +116,21 @@ function applyDynamicWindowsAccent(hex: string, themeMode: 'dark' | 'light' | 's
   const active = isDark ? mixRgb(primary, [0, 0, 0], 0.14) : mixRgb(primary, [0, 0, 0], 0.22);
   const luminance = (0.299 * primary[0] + 0.587 * primary[1] + 0.114 * primary[2]) / 255;
   const contrast = luminance > 0.56 ? '#0B0D14' : '#FFFFFF';
-  const subtle = `rgba(${clampByte(r)}, ${clampByte(g)}, ${clampByte(b)}, ${isDark ? 0.2 : 0.13})`;
+  const subtle = `rgba(${clampByte(r)}, ${clampByte(g)}, ${clampByte(b)}, ${isDark ? 0.2 : 0.12})`;
+  const navBg = `rgba(${clampByte(r)}, ${clampByte(g)}, ${clampByte(b)}, ${isDark ? 0.24 : 0.14})`;
+  const navFgRgb = isDark ? primary : mixRgb(rgb, [0, 0, 0], 0.22);
 
   const primaryHex = rgbToHex(primary[0], primary[1], primary[2]);
+  const navFgHex = rgbToHex(navFgRgb[0], navFgRgb[1], navFgRgb[2]);
   root.style.setProperty('--accent', primaryHex);
   root.style.setProperty('--accent-hover', rgbToHex(hover[0], hover[1], hover[2]));
   root.style.setProperty('--accent-active', rgbToHex(active[0], active[1], active[2]));
   root.style.setProperty('--accent-contrast', contrast);
   root.style.setProperty('--accent-subtle', subtle);
-  root.style.setProperty('--status-running-fg', primaryHex);
-  root.style.setProperty('--status-running-bg', subtle);
+  root.style.setProperty('--accent-nav-bg', navBg);
+  root.style.setProperty('--accent-nav-fg', navFgHex);
+  root.style.setProperty('--status-running-fg', navFgHex);
+  root.style.setProperty('--status-running-bg', navBg);
 }
 
 function clearDynamicWindowsAccent(): void {
@@ -154,6 +162,7 @@ export function AppShell() {
 
   const [droppedCreatePaths, setDroppedCreatePaths] = useState<string[]>([]);
   const [droppedExtractArchive, setDroppedExtractArchive] = useState<string | null>(null);
+  const [droppedExtractBatch, setDroppedExtractBatch] = useState<string[]>([]);
   const [droppedExtractMode, setDroppedExtractMode] = useState<'smart' | 'here' | 'archiveFolder' | undefined>(undefined);
   const [droppedBrowseArchive, setDroppedBrowseArchive] = useState<string | null>(null);
   const [miniArchivePath, setMiniArchivePath] = useState<string | null>(() => {
@@ -171,12 +180,27 @@ export function AppShell() {
     if (typeof window === 'undefined') return null;
     const params = new URLSearchParams(window.location.search);
     const qFmt = params.get('quick');
+    const qPaths = params.get('paths')?.split('|').filter(Boolean) ?? [];
     const qPath = params.get('path');
+    const allPaths = qPaths.length > 0 ? qPaths : qPath ? [qPath] : [];
     if (
-      qPath &&
+      allPaths.length > 0 &&
       (qFmt === 'zip' || qFmt === 'sevenZ' || qFmt === 'rar' || qFmt === 'tarZst')
     ) {
-      return { paths: [qPath], format: qFmt };
+      return { paths: allPaths, format: qFmt };
+    }
+    return null;
+  });
+  const [batchExtractTask, setBatchExtractTask] = useState<{
+    paths: string[];
+    mode: 'smart' | 'here';
+  } | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const params = new URLSearchParams(window.location.search);
+    const bMode = params.get('batchExtract');
+    const bPaths = params.get('paths')?.split('|').filter(Boolean) ?? [];
+    if (bPaths.length > 0 && (bMode === 'smart' || bMode === 'here')) {
+      return { paths: bPaths, mode: bMode };
     }
     return null;
   });
@@ -221,6 +245,7 @@ export function AppShell() {
       if (action.mode === 'openBrowse') {
         // [OPTIMASI-MINIWIN] Double-clicking an archive opens WinRAR-style compact Mini-Window
         setQuickCompressTask(null);
+        setBatchExtractTask(null);
         setMiniArchivePath(action.paths[0]!);
         void enterMiniWindowMode();
       } else if (
@@ -235,22 +260,51 @@ export function AppShell() {
           quickCompressRar: 'rar',
           quickCompressTarZst: 'tarZst',
         } as const;
+        const targetFmt = formatMap[action.mode];
         setMiniArchivePath(null);
-        setQuickCompressTask({
-          paths: action.paths,
-          format: formatMap[action.mode],
+        setBatchExtractTask(null);
+        setQuickCompressTask((prev) => {
+          if (prev && prev.format === targetFmt) {
+            const merged = [...prev.paths];
+            for (const p of action.paths) {
+              if (!merged.includes(p)) merged.push(p);
+            }
+            return { format: targetFmt, paths: merged };
+          }
+          return { format: targetFmt, paths: action.paths };
+        });
+        void enterMiniWindowMode();
+      } else if (
+        (action.mode === 'extractSmart' || action.mode === 'extractHere') &&
+        action.paths.length > 1
+      ) {
+        const bMode = action.mode === 'extractSmart' ? 'smart' : 'here';
+        setMiniArchivePath(null);
+        setQuickCompressTask(null);
+        setBatchExtractTask((prev) => {
+          if (prev && prev.mode === bMode) {
+            const merged = [...prev.paths];
+            for (const p of action.paths) {
+              if (!merged.includes(p)) merged.push(p);
+            }
+            return { mode: bMode, paths: merged };
+          }
+          return { mode: bMode, paths: action.paths };
         });
         void enterMiniWindowMode();
       } else if (action.mode === 'extractSmart') {
         setDroppedExtractMode('smart');
+        setDroppedExtractBatch(action.paths);
         setDroppedExtractArchive(action.paths[0]!);
         setActiveNav('extract');
       } else if (action.mode === 'extractHere') {
         setDroppedExtractMode('here');
+        setDroppedExtractBatch(action.paths);
         setDroppedExtractArchive(action.paths[0]!);
         setActiveNav('extract');
       } else if (action.mode === 'extractTo') {
         setDroppedExtractMode('archiveFolder');
+        setDroppedExtractBatch(action.paths);
         setDroppedExtractArchive(action.paths[0]!);
         setActiveNav('extract');
       } else if (action.mode === 'hashFile') {
@@ -258,7 +312,13 @@ export function AppShell() {
         setToolsTab('checksum');
         setActiveNav('tools');
       } else {
-        setDroppedCreatePaths(action.paths);
+        setDroppedCreatePaths((prev) => {
+          const merged = [...prev];
+          for (const p of action.paths) {
+            if (!merged.includes(p)) merged.push(p);
+          }
+          return merged;
+        });
         setActiveNav('create');
       }
     },
@@ -545,9 +605,11 @@ export function AppShell() {
         <ExtractView
           active={activeNav === 'extract'}
           externalArchivePath={droppedExtractArchive}
+          externalArchivePaths={droppedExtractBatch}
           externalExtractMode={droppedExtractMode}
           onConsumeExternalArchive={() => {
             setDroppedExtractArchive(null);
+            setDroppedExtractBatch([]);
             setDroppedExtractMode(undefined);
           }}
         />
@@ -588,7 +650,7 @@ export function AppShell() {
     </>
   );
 
-  const isCompactMode = Boolean(miniArchivePath || quickCompressTask);
+  const isCompactMode = Boolean(miniArchivePath || quickCompressTask || batchExtractTask);
 
   return (
     <Box
@@ -670,6 +732,21 @@ export function AppShell() {
                   setQuickCompressTask(null);
                   setDroppedCreatePaths(pathsToKeep);
                   setActiveNav('create');
+                  void exitMiniWindowMode();
+                }}
+              />
+            ) : batchExtractTask ? (
+              <BatchExtractView
+                paths={batchExtractTask.paths}
+                mode={batchExtractTask.mode}
+                onExpandToFull={() => {
+                  const batchToKeep = batchExtractTask.paths;
+                  const modeToKeep = batchExtractTask.mode;
+                  setBatchExtractTask(null);
+                  setDroppedExtractMode(modeToKeep);
+                  setDroppedExtractBatch(batchToKeep);
+                  setDroppedExtractArchive(batchToKeep[0] ?? null);
+                  setActiveNav('extract');
                   void exitMiniWindowMode();
                 }}
               />

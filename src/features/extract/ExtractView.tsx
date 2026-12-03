@@ -50,6 +50,7 @@ type ExtractMode = 'smart' | 'archiveFolder' | 'here' | 'custom';
 export interface ExtractViewProps {
   active?: boolean;
   externalArchivePath?: string | null;
+  externalArchivePaths?: string[];
   externalExtractMode?: 'smart' | 'here' | 'archiveFolder';
   onConsumeExternalArchive?: () => void;
 }
@@ -57,6 +58,7 @@ export interface ExtractViewProps {
 export function ExtractView({
   active = true,
   externalArchivePath,
+  externalArchivePaths,
   externalExtractMode,
   onConsumeExternalArchive,
 }: ExtractViewProps) {
@@ -71,6 +73,8 @@ export function ExtractView({
   const upsertEvent = useJobStore((s) => s.upsertEvent);
   const jobsMap = useJobStore((s) => s.jobs);
 
+  const [batchArchives, setBatchArchives] = useState<string[]>([]);
+  const [batchStatus, setBatchStatus] = useState<Record<string, 'queued' | 'running' | 'done' | 'failed'>>({});
   const [archivePath, setArchivePath] = useState('');
   const [archiveSize, setArchiveSize] = useState(0);
   const [entriesPreview, setEntriesPreview] = useState<ArchiveEntryInfo[]>([]);
@@ -147,15 +151,56 @@ export function ExtractView({
     [mode, customDir, locale]
   );
 
+  const loadBatchArchives = useCallback(
+    async (paths: string[], sizes?: number[]) => {
+      const unique = Array.from(new Set(paths.filter(Boolean)));
+      if (unique.length === 0) return;
+      if (unique.length === 1) {
+        setBatchArchives([]);
+        setBatchStatus({});
+        await loadArchive(unique[0]!, sizes?.[0] ?? 0);
+        return;
+      }
+      setBatchArchives(unique);
+      setBatchStatus(Object.fromEntries(unique.map((p) => [p, 'queued'] as const)));
+      setArchivePath(unique[0]!);
+      setArchiveSize(sizes?.reduce((a, b) => a + b, 0) ?? 0);
+      setEntriesPreview([]);
+      setDoneDir(null);
+      setJobError(null);
+      setDestDir(
+        mode === 'custom' && customDir
+          ? customDir
+          : proposeExtractFolder(unique[0]!, 'here', customDir)
+      );
+    },
+    [loadArchive, mode, customDir]
+  );
+
   useEffect(() => {
-    if (externalArchivePath) {
+    if (externalArchivePaths && externalArchivePaths.length > 1) {
       if (externalExtractMode) {
         setMode(externalExtractMode);
       }
+      void loadBatchArchives(externalArchivePaths);
+      onConsumeExternalArchive?.();
+    } else if (externalArchivePath) {
+      if (externalExtractMode) {
+        setMode(externalExtractMode);
+      }
+      setBatchArchives([]);
+      setBatchStatus({});
       void loadArchive(externalArchivePath);
       onConsumeExternalArchive?.();
     }
-  }, [externalArchivePath, externalExtractMode, loadArchive, onConsumeExternalArchive]);
+  }, [
+    externalArchivePath,
+    externalArchivePaths,
+    externalExtractMode,
+    loadArchive,
+    loadBatchArchives,
+    onConsumeExternalArchive,
+  ]);
 
   useEffect(() => {
     if (archivePath) {
@@ -165,7 +210,7 @@ export function ExtractView({
 
   const handlePickArchive = async () => {
     const picked = await pickFilesDialog({
-      multiple: false,
+      multiple: true,
       directory: false,
       title: t.extract.pickArchive,
       filters: [
@@ -175,8 +220,8 @@ export function ExtractView({
         },
       ],
     });
-    if (picked[0]) {
-      await loadArchive(picked[0]);
+    if (picked.length > 0) {
+      await loadBatchArchives(picked);
     }
   };
 
@@ -197,6 +242,84 @@ export function ExtractView({
     if (!archivePath) return;
     setJobError(null);
     setDoneDir(null);
+
+    if (batchArchives.length > 1) {
+      let lastDir = destDir.trim() || proposeExtractFolder(batchArchives[0]!, 'here', customDir);
+      let completedCount = 0;
+
+      for (const itemPath of batchArchives) {
+        const perTargetDir =
+          mode === 'custom' && (destDir.trim() || customDir.trim())
+            ? `${(destDir.trim() || customDir.trim()).replace(/[\\/]+$/, '')}\\${splitPathDirAndName(itemPath).name.replace(/\.[^.]+$/, '')}`
+            : proposeExtractFolder(itemPath, mode === 'smart' ? 'here' : mode, customDir);
+        lastDir = perTargetDir;
+        setBatchStatus((prev) => ({ ...prev, [itemPath]: 'running' }));
+
+        if (!isTauriRuntime()) {
+          const simId = `sim-batch-extract-${Date.now()}-${completedCount}`;
+          upsertEvent({
+            jobId: simId,
+            kind: 'extract',
+            title: splitPathDirAndName(itemPath).name,
+            status: 'completed',
+            percent: 100,
+            processedBytes: 2048,
+            totalBytes: 2048,
+            speedBytesPerSec: 128 * 1024 * 1024,
+            etaSeconds: 0,
+            currentFile: null,
+            outputPath: perTargetDir,
+            error: null,
+          });
+          setBatchStatus((prev) => ({ ...prev, [itemPath]: 'done' }));
+          completedCount += 1;
+          continue;
+        }
+
+        try {
+          await extractArchiveJob(
+            {
+              archivePath: itemPath,
+              outputDir: perTargetDir,
+              selectedEntries: null,
+              conflictPolicy,
+              preserveTimestamps,
+              limits: {
+                maxEntries: 100_000,
+                maxTotalUncompressedBytes: 16 * 1024 * 1024 * 1024,
+                maxCompressionRatio: maxRatio,
+              },
+              password: (overridePassword ?? passwordInput) || null,
+              smartExtract: mode === 'smart',
+              eliminateDupRoot,
+              preserveZoneId,
+            },
+            (ev) => {
+              upsertEvent(ev);
+              if (ev.status === 'completed') {
+                setBatchStatus((prev) => ({ ...prev, [itemPath]: 'done' }));
+              } else if (ev.status === 'failed') {
+                setBatchStatus((prev) => ({ ...prev, [itemPath]: 'failed' }));
+              }
+            }
+          );
+          completedCount += 1;
+        } catch (err) {
+          setBatchStatus((prev) => ({ ...prev, [itemPath]: 'failed' }));
+          const loc = localizeError(err, locale);
+          setJobError(loc);
+        }
+      }
+
+      setDoneDir(lastDir);
+      pushToast({
+        tone: 'success',
+        title: t.extract.doneTitle,
+        description: `${completedCount}/${batchArchives.length} arsip`,
+      });
+      return;
+    }
+
     const targetDir =
       destDir.trim() ||
       proposeExtractFolder(archivePath, mode === 'smart' ? 'here' : mode, customDir);
@@ -339,15 +462,23 @@ export function ExtractView({
         />
       ) : null}
 
-      <Box className="ap-card" style={{ padding: '18px', display: 'flex', flexDirection: 'column', gap: '16px', flex: 1, minHeight: 0 }}>
+      <Box className="ap-card" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px', flex: 1, minHeight: 0 }}>
         <DropZone
           label={t.extract.dropLabel}
           actionLabel={t.extract.pickArchive}
           data-testid="extract-dropzone"
           onActivate={() => void handlePickArchive()}
           onFilesDropped={(files) => {
-            const f = files[0];
-            if (f) void loadArchive(f.name, f.size);
+            if (files.length > 1) {
+              void loadBatchArchives(
+                files.map((f) => f.name),
+                files.map((f) => f.size)
+              );
+            } else if (files[0]) {
+              setBatchArchives([]);
+              setBatchStatus({});
+              void loadArchive(files[0].name, files[0].size);
+            }
           }}
         />
 
@@ -356,40 +487,98 @@ export function ExtractView({
             icon="extract"
             title={t.extract.emptyTitle}
             description={t.extract.emptyDesc}
+            chips={['ZIP', '7Z', 'RAR', 'TAR', 'GZ', 'ZST', 'LZ4']}
             data-testid="extract-empty-state"
           />
         ) : (
-          <Stack gap="16px">
-            <Box className="ap-file-row" data-testid="extract-selected-card">
-              <Box className="ap-file-icon" aria-hidden="true">
-                <Icon name="archive" size={16} />
-              </Box>
-              <Stack flex={1} style={{ minWidth: 0 }}>
-                <Text weight="medium" truncate>
-                  {splitPathDirAndName(archivePath).name}
-                </Text>
-                <Text variant="caption" tone="muted" truncate>
-                  {entriesPreview.length > 0
-                    ? `${entriesPreview.length} ${t.extract.entriesCount}`
-                    : archivePath}
-                </Text>
-              </Stack>
-              {archiveSize > 0 ? (
+          <Stack gap="16px" style={{ minHeight: 0 }}>
+            {batchArchives.length > 1 ? (
+              <Stack gap="6px" data-testid="extract-batch-list">
                 <Text variant="caption" tone="muted">
-                  {formatBytes(archiveSize, locale)}
+                  {locale === 'en'
+                    ? `Batch extraction (${batchArchives.length} archives selected)`
+                    : `Batch ekstrak (${batchArchives.length} arsip dipilih)`}
                 </Text>
-              ) : null}
-              <IconButton
-                icon="close"
-                label="Ganti arsip"
-                size="sm"
-                onClick={() => {
-                  setArchivePath('');
-                  setEntriesPreview([]);
-                  setDoneDir(null);
-                }}
-              />
-            </Box>
+                {batchArchives.map((bp, bIdx) => {
+                  const st = batchStatus[bp] ?? 'queued';
+                  return (
+                    <Box key={bp} className="ap-file-row" data-testid={`extract-batch-row-${bIdx}`}>
+                      <Box className="ap-file-icon" aria-hidden="true">
+                        <Icon name="archive" size={18} />
+                      </Box>
+                      <Stack flex={1} gap="2px" style={{ minWidth: 0 }}>
+                        <Text weight="semibold" truncate>
+                          {splitPathDirAndName(bp).name}
+                        </Text>
+                        <Text variant="caption" tone="muted" truncate>
+                          {bp}
+                        </Text>
+                      </Stack>
+                      <Badge
+                        tone={
+                          st === 'done'
+                            ? 'success'
+                            : st === 'failed'
+                              ? 'danger'
+                              : st === 'running'
+                                ? 'running'
+                                : 'waiting'
+                        }
+                      >
+                        {st === 'done'
+                          ? 'Selesai'
+                          : st === 'failed'
+                            ? 'Gagal'
+                            : st === 'running'
+                              ? 'Berjalan'
+                              : 'Siap'}
+                      </Badge>
+                      <IconButton
+                        icon="close"
+                        label="Hapus dari batch"
+                        size="sm"
+                        onClick={() => {
+                          const remaining = batchArchives.filter((x) => x !== bp);
+                          void loadBatchArchives(remaining);
+                        }}
+                      />
+                    </Box>
+                  );
+                })}
+              </Stack>
+            ) : (
+              <Box className="ap-file-row" data-testid="extract-selected-card">
+                <Box className="ap-file-icon" aria-hidden="true">
+                  <Icon name="archive" size={18} />
+                </Box>
+                <Stack flex={1} gap="2px" style={{ minWidth: 0 }}>
+                  <Text weight="semibold" truncate>
+                    {splitPathDirAndName(archivePath).name}
+                  </Text>
+                  <Text variant="caption" tone="muted" truncate>
+                    {entriesPreview.length > 0
+                      ? `${entriesPreview.length} ${t.extract.entriesCount}`
+                      : archivePath}
+                  </Text>
+                </Stack>
+                {archiveSize > 0 ? (
+                  <Text variant="caption" tone="muted">
+                    {formatBytes(archiveSize, locale)}
+                  </Text>
+                ) : null}
+                <IconButton
+                  icon="close"
+                  label="Ganti arsip"
+                  size="sm"
+                  onClick={() => {
+                    setArchivePath('');
+                    setBatchArchives([]);
+                    setEntriesPreview([]);
+                    setDoneDir(null);
+                  }}
+                />
+              </Box>
+            )}
 
             <Stack gap="8px">
               <Text variant="caption" tone="muted">
@@ -492,8 +681,8 @@ export function ExtractView({
         )}
       </Box>
 
-      {/* Bottom Action Bar */}
-      <Box className="ap-action-bar">
+      {/* Bottom Action Bar (matches Ekstrak.dc.html .ft) */}
+      <Box className="ap-footer-card">
         {isRunning && activeJob ? (
           <>
             <Stack gap="8px" flex={1}>
@@ -583,6 +772,7 @@ export function ExtractView({
               </Text>
             </Stack>
             <Button
+              size="lg"
               variant="primary"
               shortcut="Ctrl+Enter"
               disabled={!archivePath}

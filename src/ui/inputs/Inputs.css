@@ -8,10 +8,10 @@
 
   .ap-field-box {
     min-height: var(--control-height);
-    padding: 0 12px;
+    padding: 0 14px;
     border-radius: var(--radius-md);
-    background-color: var(--bg-sunken);
-    border: 1px solid var(--border-control);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-default);
     display: flex;
     align-items: center;
     gap: 8px;

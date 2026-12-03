@@ -7,10 +7,10 @@
 
   .ap-select-trigger {
     height: var(--control-height);
-    padding: 0 12px;
+    padding: 0 14px;
     border-radius: var(--radius-md);
-    background-color: var(--bg-sunken);
-    border: 1px solid var(--border-control);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-default);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -63,11 +63,11 @@
     max-height: 260px;
     overflow-y: auto;
     padding: 6px;
-    background-color: var(--bg-elevated);
+    background-color: var(--bg-surface);
     backdrop-filter: blur(12px);
-    border: 1px solid var(--border-control);
-    border-radius: var(--radius-lg);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-overlay);
     transform-origin: top center;
     will-change: transform, opacity;
   }
@@ -115,14 +115,14 @@
     animation: ap-check-pop var(--duration-fast) var(--ease-spring);
   }
 
-  /* Slider - matches Main.dc.html .trk */
+  /* Slider - matches Main.dc.html */
   .ap-slider-track {
-    height: 4px;
-    background-color: var(--border-default);
-    border-radius: 2px;
+    height: 6px;
+    background-color: var(--bg-elevated);
+    border-radius: var(--radius-pill);
     position: relative;
     cursor: pointer;
-    margin: 8px 0;
+    margin: 10px 0 4px;
   }
 
   .ap-slider-track[aria-disabled='true'] {
@@ -134,7 +134,7 @@
     height: 100%;
     width: 100%;
     background-color: var(--accent);
-    border-radius: 2px;
+    border-radius: var(--radius-pill);
     transform-origin: left center;
     transition: transform var(--duration-fast) var(--ease-out);
   }
@@ -142,40 +142,41 @@
   .ap-slider-thumb {
     position: absolute;
     top: -6px;
-    width: 16px;
-    height: 16px;
-    border-radius: 8px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
     background-color: #ffffff;
+    border: 2px solid var(--accent);
     box-shadow: var(--shadow-sm);
-    margin-left: -8px;
+    margin-left: -9px;
     transition: transform var(--duration-fast) var(--ease-spring),
       box-shadow var(--duration-fast) var(--ease-out);
   }
 
   .ap-slider-track:hover:not([aria-disabled='true']) .ap-slider-thumb,
   .ap-slider-track[data-dragging='true'] .ap-slider-thumb {
-    transform: scale(1.18);
-    box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 24%, transparent);
+    transform: scale(1.14);
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 22%, transparent);
   }
 
-  /* SegmentedControl - matches Main.dc.html .seg */
+  /* SegmentedControl - matches UI ArchivePeak Baru .sg pill */
   .ap-segmented {
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
     max-width: 100%;
     background-color: var(--bg-sunken);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-md);
-    padding: 3px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-pill);
+    padding: 4px;
     gap: 2px;
   }
 
   .ap-segmented-item {
-    padding: 5px 9px;
-    border-radius: var(--radius-sm);
+    padding: 6px 10px;
+    border-radius: var(--radius-pill);
     white-space: nowrap;
-    color: var(--text-muted);
+    color: var(--text-nav);
     cursor: pointer;
     transition: background-color var(--duration-fast) var(--ease-standard),
       color var(--duration-fast) var(--ease-standard),
@@ -185,14 +186,14 @@
 
   .ap-segmented-item:hover:not([aria-selected='true']) {
     color: var(--text-primary);
-    background-color: rgba(255, 255, 255, 0.04);
+    background-color: color-mix(in srgb, var(--bg-surface) 55%, transparent);
   }
 
   .ap-segmented-item[aria-selected='true'] {
-    background-color: var(--border-default);
-    color: var(--text-primary);
-    font-weight: var(--font-medium);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+    background-color: var(--bg-surface);
+    color: var(--accent-nav-fg);
+    font-weight: var(--font-semibold);
+    box-shadow: var(--shadow-sm);
   }
 
   .ap-segmented-item:active {

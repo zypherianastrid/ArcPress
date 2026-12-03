@@ -1,16 +1,16 @@
 @layer components {
   .ap-btn {
-    height: var(--control-height);
+    height: 36px;
     padding: 0 16px;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-pill);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
     background-color: var(--bg-elevated);
-    border: 1px solid var(--border-control);
-    color: var(--text-primary);
-    font-weight: var(--font-medium);
+    border: 1px solid transparent;
+    color: var(--text-secondary);
+    font-weight: var(--font-semibold);
     cursor: pointer;
     flex: none;
     transition: background-color var(--duration-fast) var(--ease-standard),
@@ -22,14 +22,18 @@
   }
 
   .ap-btn[data-size='sm'] {
-    height: 30px;
-    padding: 0 12px;
+    height: 32px;
+    padding: 0 14px;
     font-size: var(--text-sm);
+  }
+
+  .ap-btn[data-size='lg'] {
+    height: 40px;
+    padding: 0 18px;
   }
 
   .ap-btn:hover:not([aria-disabled='true']) {
     background-color: var(--bg-hover);
-    border-color: var(--border-dashed);
     transform: translateY(-0.5px);
   }
 
@@ -43,10 +47,15 @@
     color: var(--accent-contrast);
   }
 
+  .ap-btn[data-variant='primary'] .ap-kbd {
+    background-color: rgba(255, 255, 255, 0.2) !important;
+    color: var(--accent-contrast) !important;
+  }
+
   .ap-btn[data-variant='primary']:hover:not([aria-disabled='true']) {
     background-color: var(--accent-hover);
     border-color: var(--accent-hover);
-    box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 28%, transparent);
+    box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 26%, transparent);
   }
 
   .ap-btn[data-variant='ghost'] {
@@ -62,8 +71,12 @@
 
   .ap-btn[data-variant='danger'] {
     background-color: var(--status-danger-bg);
-    border-color: var(--status-danger-fg);
+    border-color: transparent;
     color: var(--status-danger-fg);
+  }
+
+  .ap-btn[data-variant='danger']:hover:not([aria-disabled='true']) {
+    filter: brightness(0.96);
   }
 
   .ap-btn[aria-disabled='true'] {
@@ -74,8 +87,8 @@
   .ap-icon-btn {
     width: 32px;
     height: 32px;
-    border-radius: var(--radius-md);
-    background-color: var(--bg-elevated);
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-sunken);
     border: 1px solid transparent;
     color: var(--text-muted);
     display: inline-flex;
@@ -90,8 +103,8 @@
   }
 
   .ap-icon-btn[data-size='sm'] {
-    width: 26px;
-    height: 26px;
+    width: 28px;
+    height: 28px;
     border-radius: var(--radius-sm);
   }
 

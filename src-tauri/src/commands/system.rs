@@ -8,11 +8,7 @@ use crate::system::{
 /// Returns and clears any pending startup CLI action queued at app launch or from a second instance.
 #[tauri::command]
 pub fn take_startup_action(state: State<'_, StartupActionState>) -> Option<StartupAction> {
-    state
-        .0
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .take()
+    state.take()
 }
 
 /// [OPTIMASI-06] Runs registry checks off the Tauri IPC thread via spawn_blocking.

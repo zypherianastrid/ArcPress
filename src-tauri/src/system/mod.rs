@@ -86,9 +86,46 @@ pub struct LocalDirListing {
     pub entries: Vec<LocalDirEntry>,
 }
 
-/// Holds the initial CLI action until the frontend requests/consumes it.
 #[derive(Default)]
-pub struct StartupActionState(pub Mutex<Option<StartupAction>>);
+struct StartupActionBuffer {
+    pending: Option<StartupAction>,
+    last_mode: Option<StartupMode>,
+    last_at: Option<std::time::Instant>,
+}
+
+/// Holds pending startup / single-instance CLI actions and coalesces rapid multi-select bursts.
+#[derive(Default)]
+pub struct StartupActionState(Mutex<StartupActionBuffer>);
+
+impl StartupActionState {
+    pub fn push_or_merge(&self, action: StartupAction, now: std::time::Instant) -> StartupAction {
+        let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let within_burst = guard
+            .last_at
+            .is_some_and(|prev| now.duration_since(prev) <= std::time::Duration::from_millis(800));
+        if within_burst && guard.last_mode == Some(action.mode) {
+            if let Some(existing) = guard.pending.as_mut() {
+                for p in &action.paths {
+                    if !existing.paths.contains(p) {
+                        existing.paths.push(p.clone());
+                    }
+                }
+                let cloned = existing.clone();
+                guard.last_at = Some(now);
+                return cloned;
+            }
+        }
+        guard.last_mode = Some(action.mode);
+        guard.last_at = Some(now);
+        guard.pending = Some(action.clone());
+        action
+    }
+
+    pub fn take(&self) -> Option<StartupAction> {
+        let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        guard.pending.take()
+    }
+}
 
 pub fn is_archive_extension(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
@@ -196,20 +233,24 @@ pub fn parse_startup_args(raw_args: &[String]) -> Option<StartupAction> {
     Some(StartupAction { mode, paths })
 }
 
-fn is_compact_mode(mode: StartupMode) -> bool {
+pub fn is_compact_action(action: &StartupAction) -> bool {
     matches!(
-        mode,
+        action.mode,
         StartupMode::OpenBrowse
             | StartupMode::QuickCompressZip
             | StartupMode::QuickCompress7z
             | StartupMode::QuickCompressRar
             | StartupMode::QuickCompressTarZst
-    )
+    ) || (action.paths.len() > 1
+        && matches!(
+            action.mode,
+            StartupMode::ExtractHere | StartupMode::ExtractSmart
+        ))
 }
 
 pub fn is_compact_cli_launch() -> bool {
     let cli_args: Vec<String> = std::env::args().skip(1).collect();
-    parse_startup_args(&cli_args).is_some_and(|action| is_compact_mode(action.mode))
+    parse_startup_args(&cli_args).is_some_and(|action| is_compact_action(&action))
 }
 
 fn apply_window_mode_for_action(app: &AppHandle, action: &StartupAction) {
@@ -226,8 +267,18 @@ fn apply_window_mode_for_action(app: &AppHandle, action: &StartupAction) {
         | StartupMode::QuickCompress7z
         | StartupMode::QuickCompressRar
         | StartupMode::QuickCompressTarZst => {
-            let _ = window.set_min_size(Some(tauri::LogicalSize::new(500.0, 290.0)));
-            let _ = window.set_size(tauri::LogicalSize::new(620.0, 340.0));
+            if action.paths.len() > 1 {
+                let _ = window.set_min_size(Some(tauri::LogicalSize::new(540.0, 340.0)));
+                let _ = window.set_size(tauri::LogicalSize::new(660.0, 460.0));
+            } else {
+                let _ = window.set_min_size(Some(tauri::LogicalSize::new(500.0, 290.0)));
+                let _ = window.set_size(tauri::LogicalSize::new(620.0, 340.0));
+            }
+            let _ = window.center();
+        }
+        StartupMode::ExtractHere | StartupMode::ExtractSmart if action.paths.len() > 1 => {
+            let _ = window.set_min_size(Some(tauri::LogicalSize::new(540.0, 340.0)));
+            let _ = window.set_size(tauri::LogicalSize::new(660.0, 460.0));
             let _ = window.center();
         }
         _ => {}
@@ -237,12 +288,13 @@ fn apply_window_mode_for_action(app: &AppHandle, action: &StartupAction) {
 /// Focuses the existing main window when a second instance is launched and forwards any file arguments.
 pub fn handle_second_instance(app: &AppHandle, args: Vec<String>, _cwd: String) {
     if let Some(action) = parse_startup_args(&args) {
-        apply_window_mode_for_action(app, &action);
-        if let Some(state) = app.try_state::<StartupActionState>() {
-            let mut guard = state.0.lock().unwrap_or_else(|e| e.into_inner());
-            *guard = Some(action.clone());
-        }
-        let _ = app.emit("archivepeak://startup-action", action);
+        let emitted = if let Some(state) = app.try_state::<StartupActionState>() {
+            state.push_or_merge(action, std::time::Instant::now())
+        } else {
+            action
+        };
+        apply_window_mode_for_action(app, &emitted);
+        let _ = app.emit("archivepeak://startup-action", emitted);
     }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -262,11 +314,12 @@ pub fn configure_main_window(app: &AppHandle) {
 
     let cli_args: Vec<String> = std::env::args().skip(1).collect();
     if let Some(action) = parse_startup_args(&cli_args) {
-        apply_window_mode_for_action(app, &action);
-        if let Some(state) = app.try_state::<StartupActionState>() {
-            let mut guard = state.0.lock().unwrap_or_else(|e| e.into_inner());
-            *guard = Some(action);
-        }
+        let stored = if let Some(state) = app.try_state::<StartupActionState>() {
+            state.push_or_merge(action, std::time::Instant::now())
+        } else {
+            action
+        };
+        apply_window_mode_for_action(app, &stored);
     }
 
     let app_clone = app.clone();
@@ -565,6 +618,7 @@ mod win_reg {
         let key = format!("{parent_key}\\shell\\{verb_id}");
         run_reg_checked(&["add", &key, "/ve", "/d", label, "/f"])?;
         run_reg_checked(&["add", &key, "/v", "Icon", "/d", icon, "/f"])?;
+        run_reg_checked(&["add", &key, "/v", "MultiSelectModel", "/d", "Player", "/f"])?;
         run_reg_checked(&["add", &format!("{key}\\command"), "/ve", "/d", cmd, "/f"])?;
         Ok(())
     }
@@ -611,12 +665,14 @@ mod win_reg {
             let _ = run_reg_status(&["delete", &format!(r"{FILE_MENU_KEY}\shell\05Hash"), "/f"]);
             let _ = run_reg_status(&["delete", &format!(r"{DIR_MENU_KEY}\shell\02Hash"), "/f"]);
 
-            // [OPTIMASI-NANAZIP] Cascaded "ArchivePeak" submenu on files & folders
+            // [OPTIMASI-NANAZIP] Cascaded "ArchivePeak" submenu on files & folders with MultiSelectModel=Player
             run_reg_checked(&["add", FILE_MENU_KEY, "/v", "MUIVerb", "/d", "ArchivePeak", "/f"])?;
             run_reg_checked(&["add", FILE_MENU_KEY, "/v", "Icon", "/d", &icon_val, "/f"])?;
             run_reg_checked(&["add", FILE_MENU_KEY, "/v", "SubCommands", "/d", "", "/f"])?;
+            run_reg_checked(&["add", FILE_MENU_KEY, "/v", "MultiSelectModel", "/d", "Player", "/f"])?;
             add_submenu_verb(FILE_MENU_KEY, "01Open", "Open archive", &icon_val, &format!("{exe} \"%1\""))?;
-            add_submenu_verb(FILE_MENU_KEY, "02ExtractSmart", "Extract Here (Smart)", &icon_val, &format!("{exe} --extract-smart \"%1\""))?;
+            add_submenu_verb(FILE_MENU_KEY, "02ExtractHere", "Extract Here", &icon_val, &format!("{exe} --extract-here \"%1\""))?;
+            add_submenu_verb(FILE_MENU_KEY, "02ExtractSmart", "Extract Here (Smart / Separate)", &icon_val, &format!("{exe} --extract-smart \"%1\""))?;
             add_submenu_verb(FILE_MENU_KEY, "03ExtractTo", "Extract files...", &icon_val, &format!("{exe} --extract \"%1\""))?;
             add_submenu_verb(FILE_MENU_KEY, "04Compress", "Add to archive...", &icon_val, &format!("{exe} --create \"%1\""))?;
             add_submenu_verb(FILE_MENU_KEY, "05CompressZip", "Compress to .zip", &icon_val, &format!("{exe} --compress-zip \"%1\""))?;
@@ -628,6 +684,7 @@ mod win_reg {
             run_reg_checked(&["add", DIR_MENU_KEY, "/v", "MUIVerb", "/d", "ArchivePeak", "/f"])?;
             run_reg_checked(&["add", DIR_MENU_KEY, "/v", "Icon", "/d", &icon_val, "/f"])?;
             run_reg_checked(&["add", DIR_MENU_KEY, "/v", "SubCommands", "/d", "", "/f"])?;
+            run_reg_checked(&["add", DIR_MENU_KEY, "/v", "MultiSelectModel", "/d", "Player", "/f"])?;
             add_submenu_verb(DIR_MENU_KEY, "01Compress", "Add to archive...", &icon_val, &format!("{exe} --create \"%1\""))?;
             add_submenu_verb(DIR_MENU_KEY, "02CompressZip", "Compress to .zip", &icon_val, &format!("{exe} --compress-zip \"%1\""))?;
             add_submenu_verb(DIR_MENU_KEY, "03Compress7z", "Compress to .7z", &icon_val, &format!("{exe} --compress-7z \"%1\""))?;
@@ -780,5 +837,35 @@ mod tests {
         assert!(is_archive_extension("D:\\dl\\pack.0010"));
         assert!(is_archive_extension("D:\\dl\\pack.r05"));
         assert!(!is_archive_extension("D:\\dl\\notes.txt"));
+    }
+
+    #[test]
+    fn coalesces_rapid_second_instance_batch_paths_and_compact_mode() {
+        let buf = StartupActionState::default();
+        let t0 = std::time::Instant::now();
+        let first = StartupAction {
+            mode: StartupMode::QuickCompressZip,
+            paths: vec!["D:\\A".into()],
+        };
+        let second = StartupAction {
+            mode: StartupMode::QuickCompressZip,
+            paths: vec!["D:\\B".into(), "D:\\A".into()],
+        };
+        let third_diff = StartupAction {
+            mode: StartupMode::ExtractSmart,
+            paths: vec!["D:\\c.zip".into(), "D:\\d.7z".into()],
+        };
+
+        let merged1 = buf.push_or_merge(first, t0);
+        assert_eq!(merged1.paths, vec!["D:\\A"]);
+
+        let merged2 = buf.push_or_merge(second, t0 + std::time::Duration::from_millis(80));
+        assert_eq!(merged2.paths, vec!["D:\\A", "D:\\B"]);
+
+        // Switching mode replaces cleanly
+        let replaced = buf.push_or_merge(third_diff.clone(), t0 + std::time::Duration::from_millis(90));
+        assert_eq!(replaced.mode, StartupMode::ExtractSmart);
+        assert_eq!(replaced.paths, vec!["D:\\c.zip", "D:\\d.7z"]);
+        assert!(is_compact_action(&third_diff));
     }
 }
