@@ -279,6 +279,7 @@ export interface SegmentedControlProps<T extends string> {
   value: T;
   onChange: (value: T) => void;
   ariaLabel?: string;
+  className?: string;
   'data-testid'?: string;
 }
 
@@ -287,6 +288,7 @@ export function SegmentedControl<T extends string>({
   value,
   onChange,
   ariaLabel = 'Pilihan segmen',
+  className,
   'data-testid': testId,
 }: SegmentedControlProps<T>) {
   const itemRefs = useRef<Array<HTMLElement | null>>([]);
@@ -314,7 +316,12 @@ export function SegmentedControl<T extends string>({
   };
 
   return (
-    <Box role="tablist" aria-label={ariaLabel} className="ap-segmented" data-testid={testId}>
+    <Box
+      role="tablist"
+      aria-label={ariaLabel}
+      className={className ? `ap-segmented ${className}` : 'ap-segmented'}
+      data-testid={testId}
+    >
       {options.map((opt, idx) => {
         const selected = opt.value === value;
         return (

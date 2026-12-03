@@ -92,7 +92,40 @@ def run_stage4_checks() -> None:
             first_row_text = page.locator("[data-testid^='create-file-row-']").first.inner_text()
             assert "Backup-Database.sql" in first_row_text
 
-            # Switch format to ZIP & check output path updates extension
+            # Switch format to ZIP & check output path updates extension + clean container geometry
+            fmt_metrics = page.evaluate(
+                """() => {
+                    const box = document.querySelector('[data-testid="create-format"]');
+                    const rect = box.getBoundingClientRect();
+                    const cs = getComputedStyle(box);
+                    const items = Array.from(box.querySelectorAll('.ap-segmented-item')).map((el) => {
+                        const r = el.getBoundingClientRect();
+                        return {
+                            left: r.left,
+                            right: r.right,
+                            top: r.top,
+                            bottom: r.bottom,
+                        };
+                    });
+                    return {
+                        radius: parseFloat(cs.borderTopLeftRadius),
+                        left: rect.left,
+                        right: rect.right,
+                        top: rect.top,
+                        bottom: rect.bottom,
+                        items,
+                    };
+                }"""
+            )
+            assert fmt_metrics["radius"] <= 14.0, f"Format container radius too large: {fmt_metrics['radius']}"
+            for item in fmt_metrics["items"]:
+                assert item["left"] >= fmt_metrics["left"] - 0.5
+                assert item["right"] <= fmt_metrics["right"] + 0.5
+                assert item["top"] >= fmt_metrics["top"] - 0.5
+                assert item["bottom"] <= fmt_metrics["bottom"] + 0.5
+
+            assert "Ctrl+Enter" not in page.get_by_test_id("create-start-btn").inner_text()
+
             page.get_by_test_id("create-format-zip").click()
             assert ".zip" in save_field.inner_text()
 

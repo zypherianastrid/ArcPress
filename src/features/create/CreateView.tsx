@@ -691,6 +691,7 @@ export function CreateView({
                 <SegmentedControl
                   value={primaryFormatValue}
                   onChange={(v) => handleFormatChange(v)}
+                  className="ap-format-segmented"
                   data-testid="create-format"
                   options={[
                     { value: 'sevenZ', label: '7z' },
@@ -1024,7 +1025,6 @@ export function CreateView({
             <Button
               size="lg"
               variant="primary"
-              shortcut="Ctrl+Enter"
               onClick={handleStartClick}
               data-testid="create-start-btn"
             >
