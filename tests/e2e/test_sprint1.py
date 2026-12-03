@@ -1,4 +1,4 @@
-"""Playwright verification for Sprint 1 Security features (executable warnings in ExtractView & BrowseView)."""
+"""Playwright verification for Sprint 1 Security checks (no executable/script warning banners shown)."""
 
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ def run_sprint1_checks() -> None:
             page.on("pageerror", lambda err: errors.append(str(err)))
             page.goto(BASE_URL, wait_until="networkidle")
 
-            # 1. ExtractView warns when archive name suggests executable installer payload or preview contains executables
+            # 1. ExtractView should NOT show executable/script warning banner
             page.get_by_test_id("sidebar-nav-extract").click()
             page.evaluate(
                 """() => {
@@ -52,9 +52,10 @@ def run_sprint1_checks() -> None:
                     dz.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
                 }"""
             )
-            page.get_by_test_id("extract-executable-warning").wait_for(state="visible", timeout=2000)
+            page.get_by_test_id("extract-selected-card").wait_for(state="visible", timeout=2000)
+            assert page.get_by_test_id("extract-executable-warning").count() == 0
 
-            # 2. BrowseView detects executable entry & shows executable warning banner/badge
+            # 2. BrowseView should NOT show executable/script warning banner
             page.get_by_test_id("sidebar-nav-browse").click()
             page.evaluate(
                 """() => {
@@ -64,7 +65,8 @@ def run_sprint1_checks() -> None:
                     dz.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
                 }"""
             )
-            page.get_by_test_id("browse-executable-warning").wait_for(state="visible", timeout=2000)
+            page.get_by_test_id("browse-table").wait_for(state="visible", timeout=2000)
+            assert page.get_by_test_id("browse-executable-warning").count() == 0
 
             assert not errors, f"Uncaught page errors: {errors}"
             browser.close()

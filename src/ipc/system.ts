@@ -79,6 +79,15 @@ export async function inspectPathsMetadata(paths: string[]): Promise<PathMetaInf
   return invoke<PathMetaInfo[]>('inspect_paths_metadata', { paths });
 }
 
+export async function getWindowsAccentColor(): Promise<string> {
+  if (!isTauriRuntime()) return '#0067C0';
+  try {
+    return await invoke<string>('get_windows_accent_color');
+  } catch {
+    return '#0067C0';
+  }
+}
+
 export async function listLocalDirectory(dirPath?: string): Promise<LocalDirListing> {
   if (!isTauriRuntime()) {
     const cur = dirPath?.trim() || 'D:\\Workspace';

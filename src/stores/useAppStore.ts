@@ -9,7 +9,7 @@ import { isTauriRuntime } from '@/utils/env';
 
 export type NavSection = 'create' | 'extract' | 'browse' | 'queue' | 'history' | 'settings' | 'tools' | 'showcase';
 export type ThemeMode = 'dark' | 'light' | 'system';
-export type AccentPreset = 'blue' | 'emerald' | 'violet' | 'amber' | 'rose';
+export type AccentPreset = 'windows' | 'blue' | 'emerald' | 'violet' | 'amber' | 'rose';
 export type DensityMode = 'comfortable' | 'compact';
 export type DefaultPreset = 'fast' | 'balanced' | 'maximum';
 export type DefaultExtractConflict = 'ask' | 'overwrite' | 'skip' | 'rename';
@@ -74,7 +74,7 @@ const CUSTOM_PRESETS_STORAGE_KEY = 'archivepeak.customPresets.v1';
 const BACKUP_PROFILES_STORAGE_KEY = 'archivepeak.backupProfiles.v1';
 
 const VALID_THEMES = new Set<ThemeMode>(['dark', 'light', 'system']);
-const VALID_ACCENTS = new Set<AccentPreset>(['blue', 'emerald', 'violet', 'amber', 'rose']);
+const VALID_ACCENTS = new Set<AccentPreset>(['windows', 'blue', 'emerald', 'violet', 'amber', 'rose']);
 const VALID_DENSITIES = new Set<DensityMode>(['comfortable', 'compact']);
 const VALID_LOCALES = new Set<Locale>(['id', 'en']);
 const VALID_PRESETS = new Set<DefaultPreset>(['fast', 'balanced', 'maximum']);
@@ -83,8 +83,8 @@ const VALID_ACCEL_MODES = new Set<ProcessingEngineMode>(['auto', 'cpuOnly', 'gpu
 const VALID_GPU_BACKENDS = new Set<GpuBackendKind>(['auto', 'nvcomp', 'opencl', 'directCompute', 'vulkan', 'cpuFallback']);
 
 export const DEFAULT_SETTINGS: PersistedSettings = {
-  theme: 'dark',
-  accent: 'blue',
+  theme: 'light',
+  accent: 'windows',
   density: 'comfortable',
   reducedMotion: false,
   locale: 'id',
@@ -366,7 +366,7 @@ export const useAppStore = create<AppState>((set) => {
     isMaximized: false,
     commandPaletteOpen: false,
     runtimeMeta: {
-      version: '1.0.0',
+      version: '1.1.0',
       platform: 'windows',
       arch: 'x86_64',
       threads: 8,

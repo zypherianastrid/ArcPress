@@ -83,6 +83,8 @@ impl ArchiveFormatKind {
             Ok(Self::Asar)
         } else if lower.ends_with(".iso") {
             Ok(Self::Iso)
+        } else if let Some(kind) = detect_format_by_magic_bytes(path) {
+            Ok(kind)
         } else {
             Err(ArchiveError::UnsupportedFormat(lower))
         }
@@ -107,6 +109,54 @@ impl ArchiveFormatKind {
             Self::Iso => "iso",
         }
     }
+}
+
+/// Inspects header magic bytes (resolving `.001` first volume when split) for extensionless archives.
+fn detect_format_by_magic_bytes(path: &Path) -> Option<ArchiveFormatKind> {
+    use std::io::Read;
+
+    let probe_path = if split_volume::is_numeric_split_path(path) {
+        split_volume::discover_volume_parts(path)
+            .ok()
+            .and_then(|parts| parts.into_iter().next())
+            .unwrap_or_else(|| path.to_path_buf())
+    } else {
+        path.to_path_buf()
+    };
+
+    let mut file = std::fs::File::open(&probe_path).ok()?;
+    let mut header = [0u8; 512];
+    let n = file.read(&mut header).ok()?;
+    let h = &header[..n];
+
+    if h.starts_with(&[0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]) {
+        return Some(ArchiveFormatKind::SevenZ);
+    }
+    if h.starts_with(b"PK\x03\x04") || h.starts_with(b"PK\x05\x06") || h.starts_with(b"PK\x07\x08") {
+        return Some(ArchiveFormatKind::Zip);
+    }
+    if h.starts_with(&[0x52, 0x61, 0x72, 0x21, 0x1A, 0x07]) {
+        return Some(ArchiveFormatKind::Rar);
+    }
+    if h.starts_with(&[0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00]) {
+        return Some(ArchiveFormatKind::Xz);
+    }
+    if h.starts_with(&[0x28, 0xB5, 0x2F, 0xFD]) {
+        return Some(ArchiveFormatKind::Zst);
+    }
+    if h.starts_with(&[0x42, 0x5A, 0x68]) {
+        return Some(ArchiveFormatKind::Bz2);
+    }
+    if h.starts_with(&[0x1F, 0x8B, 0x08]) {
+        return Some(ArchiveFormatKind::Gz);
+    }
+    if h.starts_with(&[0x04, 0x22, 0x4D, 0x18]) {
+        return Some(ArchiveFormatKind::Lz4);
+    }
+    if h.len() >= 262 && &h[257..262] == b"ustar" {
+        return Some(ArchiveFormatKind::Tar);
+    }
+    None
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -534,12 +584,20 @@ pub(crate) fn dos_packed_datetime_to_unix(dos: u32) -> Option<i64> {
     ymdhms_to_unix(year, month, day, hour, min, sec)
 }
 
-pub(crate) fn apply_mtime(path: &Path, unix_secs: Option<i64>) {
+pub(crate) fn apply_mtime_to_file(file: &std::fs::File, unix_secs: Option<i64>) {
     if let Some(secs) = unix_secs {
         if secs >= 0 {
             let st = std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs as u64);
+            let _ = file.set_modified(st);
+        }
+    }
+}
+
+pub(crate) fn apply_mtime(path: &Path, unix_secs: Option<i64>) {
+    if let Some(secs) = unix_secs {
+        if secs >= 0 {
             if let Ok(file) = std::fs::File::options().write(true).open(path) {
-                let _ = file.set_modified(st);
+                apply_mtime_to_file(&file, Some(secs));
             }
         }
     }
@@ -816,6 +874,38 @@ mod tests {
         assert_eq!(
             ArchiveFormatKind::from_path(Path::new("distro.iso")).unwrap(),
             ArchiveFormatKind::Iso
+        );
+    }
+
+    #[test]
+    fn infers_format_from_magic_bytes_for_extensionless_split_part() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let part1 = tmp.path().join("backup.001");
+        let part2 = tmp.path().join("backup.002");
+        std::fs::write(&part1, b"7z\xBC\xAF\x27\x1C\x00\x04rest").unwrap();
+        std::fs::write(&part2, b"moredata").unwrap();
+
+        assert_eq!(
+            ArchiveFormatKind::from_path(&part1).unwrap(),
+            ArchiveFormatKind::SevenZ
+        );
+        assert_eq!(
+            ArchiveFormatKind::from_path(&part2).unwrap(),
+            ArchiveFormatKind::SevenZ
+        );
+
+        let zip_part1 = tmp.path().join("pkdata.001");
+        std::fs::write(&zip_part1, b"PK\x07\x08PK\x03\x04body").unwrap();
+        assert_eq!(
+            ArchiveFormatKind::from_path(&zip_part1).unwrap(),
+            ArchiveFormatKind::Zip
+        );
+
+        let z01 = tmp.path().join("photos.z01");
+        std::fs::write(&z01, b"PK\x07\x08").unwrap();
+        assert_eq!(
+            ArchiveFormatKind::from_path(&z01).unwrap(),
+            ArchiveFormatKind::Zip
         );
     }
 }

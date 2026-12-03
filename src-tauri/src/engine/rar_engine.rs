@@ -1,13 +1,16 @@
-use std::fs;
-use std::io::{BufReader, Read};
+use std::fs::{self, File};
+use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
+use crc32fast::Hasher as Crc32Hasher;
 use tempfile::TempDir;
 use unrar::error::{Code as UnrarCode, UnrarError};
 use unrar::Archive as RarArchive;
 
-use crate::engine::io_helpers::{resolve_conflict_path, AtomicOutputFile};
+use crate::engine::io_helpers::{collect_source_files, resolve_conflict_path, AtomicOutputFile};
 use crate::engine::perf::{self, DirCache};
+use crate::engine::split_volume::{is_numeric_split_path, split_file_into_volumes, MultiVolumeReader};
 use crate::engine::{
     apply_mtime, apply_zone_identifier, build_entry_preview, dos_packed_datetime_to_unix,
     is_image_extension, matches_selected, path_to_forward_slash, read_archive_zone_id,
@@ -87,6 +90,197 @@ pub(crate) fn resolve_rar_primary_volume(archive_path: &Path) -> PathBuf {
     archive_path.to_path_buf()
 }
 
+const RAR5_SIGNATURE: [u8; 8] = [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00];
+
+fn push_rar5_vint(buf: &mut Vec<u8>, mut value: u64) {
+    loop {
+        let mut byte = (value & 0x7F) as u8;
+        value >>= 7;
+        if value != 0 {
+            byte |= 0x80;
+        }
+        buf.push(byte);
+        if value == 0 {
+            break;
+        }
+    }
+}
+
+fn write_rar5_block(
+    out: &mut impl Write,
+    header_type: u64,
+    header_flags: u64,
+    data_size: Option<u64>,
+    specific: &[u8],
+) -> Result<(), ArchiveError> {
+    let mut body = Vec::with_capacity(16 + specific.len());
+    push_rar5_vint(&mut body, header_type);
+    push_rar5_vint(&mut body, header_flags);
+    if let Some(ds) = data_size {
+        push_rar5_vint(&mut body, ds);
+    }
+    body.extend_from_slice(specific);
+
+    let mut framed = Vec::with_capacity(8 + body.len());
+    push_rar5_vint(&mut framed, body.len() as u64);
+    framed.extend_from_slice(&body);
+
+    let mut crc = Crc32Hasher::new();
+    crc.update(&framed);
+    out.write_all(&crc.finalize().to_le_bytes())?;
+    out.write_all(&framed)?;
+    Ok(())
+}
+
+fn unix_mtime_secs(path: &Path) -> u32 {
+    fs::symlink_metadata(path)
+        .ok()
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs().min(u32::MAX as u64) as u32)
+        .unwrap_or(0)
+}
+
+fn measure_file_crc_and_size(file: &mut File) -> Result<(u32, u64), ArchiveError> {
+    let mut hasher = Crc32Hasher::new();
+    let mut total = 0u64;
+    let mut buf = [0u8; 256 * 1024];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+        total += n as u64;
+    }
+    Ok((hasher.finalize(), total))
+}
+
+fn write_native_rar5_archive(
+    opts: &CreateArchiveOptions,
+    ctx: &JobContext,
+) -> Result<CreateResult, ArchiveError> {
+    if opts.password.as_deref().is_some_and(|p| !p.is_empty()) {
+        return Err(ArchiveError::UnsupportedFormat(
+            "Enkripsi password untuk membuat .rar membutuhkan WinRAR CLI (Rar.exe); gunakan format 7z atau ZIP untuk enkripsi AES-256 bawaan.".into(),
+        ));
+    }
+
+    ctx.check_point()?;
+    let (collected, total_input_bytes) = collect_source_files(
+        &opts.sources,
+        &opts.include_patterns,
+        &opts.exclude_patterns,
+        opts.ignore_hidden,
+    )?;
+
+    let out_path = Path::new(&opts.output_path);
+    let (atomic, file) = AtomicOutputFile::create(out_path)?;
+    let mut writer = BufWriter::with_capacity(256 * 1024, file);
+    writer.write_all(&RAR5_SIGNATURE)?;
+
+    // Main archive header (type 1): no archive flags.
+    let mut main_spec = Vec::with_capacity(2);
+    push_rar5_vint(&mut main_spec, 0);
+    write_rar5_block(&mut writer, 1, 0, None, &main_spec)?;
+
+    let progress_total = total_input_bytes.max(1);
+    let mut processed_bytes = 0u64;
+    let mut entries_written = 0usize;
+    let mut copy_buf = vec![0u8; 256 * 1024];
+
+    for item in &collected {
+        ctx.check_point()?;
+        let rel_name = path_to_forward_slash(&item.rel_path)
+            .trim_start_matches('/')
+            .to_string();
+        if rel_name.is_empty() {
+            continue;
+        }
+        let mtime = unix_mtime_secs(&item.abs_path);
+
+        if item.is_dir {
+            let mut spec = Vec::with_capacity(32 + rel_name.len());
+            // file_flags: 0x0001 (dir) | 0x0002 (unix mtime)
+            push_rar5_vint(&mut spec, 0x0001 | 0x0002);
+            push_rar5_vint(&mut spec, 0); // unpacked_size
+            push_rar5_vint(&mut spec, 0x10); // FILE_ATTRIBUTE_DIRECTORY
+            spec.extend_from_slice(&mtime.to_le_bytes());
+            push_rar5_vint(&mut spec, 0); // comp_info (Store v0)
+            push_rar5_vint(&mut spec, 0); // host_os (Windows)
+            push_rar5_vint(&mut spec, rel_name.len() as u64);
+            spec.extend_from_slice(rel_name.as_bytes());
+            write_rar5_block(&mut writer, 2, 0, None, &spec)?;
+            entries_written += 1;
+            continue;
+        }
+
+        let mut src_file = perf::open_sequential_read(&item.abs_path)?;
+        let (data_crc, actual_size) = measure_file_crc_and_size(&mut src_file)?;
+        src_file.seek(SeekFrom::Start(0))?;
+
+        let mut spec = Vec::with_capacity(40 + rel_name.len());
+        // file_flags: 0x0002 (unix mtime) | 0x0004 (CRC32 present)
+        push_rar5_vint(&mut spec, 0x0002 | 0x0004);
+        push_rar5_vint(&mut spec, actual_size);
+        push_rar5_vint(&mut spec, 0x20); // FILE_ATTRIBUTE_ARCHIVE
+        spec.extend_from_slice(&mtime.to_le_bytes());
+        spec.extend_from_slice(&data_crc.to_le_bytes());
+        push_rar5_vint(&mut spec, 0); // comp_info: Store (method 0, v0)
+        push_rar5_vint(&mut spec, 0); // host_os: Windows
+        push_rar5_vint(&mut spec, rel_name.len() as u64);
+        spec.extend_from_slice(rel_name.as_bytes());
+
+        // header_flags 0x0002 = Data area present.
+        write_rar5_block(&mut writer, 2, 0x0002, Some(actual_size), &spec)?;
+
+        let mut remaining = actual_size;
+        while remaining > 0 {
+            ctx.check_point()?;
+            let to_read = (remaining as usize).min(copy_buf.len());
+            let n = src_file.read(&mut copy_buf[..to_read])?;
+            if n == 0 {
+                return Err(ArchiveError::Internal(format!(
+                    "File truncated while packing RAR5: {}",
+                    item.abs_path.display()
+                )));
+            }
+            writer.write_all(&copy_buf[..n])?;
+            remaining -= n as u64;
+            processed_bytes += n as u64;
+            ctx.report_progress(processed_bytes.min(progress_total), progress_total, Some(&rel_name));
+        }
+        entries_written += 1;
+    }
+
+    // End of archive header (type 5): no extra flags.
+    let mut end_spec = Vec::with_capacity(2);
+    push_rar5_vint(&mut end_spec, 0);
+    write_rar5_block(&mut writer, 5, 0, None, &end_spec)?;
+    writer.flush()?;
+    drop(writer);
+    atomic.commit()?;
+
+    let mut output_bytes = fs::metadata(out_path).map(|m| m.len()).unwrap_or(0);
+    if opts.split_volume_bytes > 0 {
+        let parts = split_file_into_volumes(out_path, opts.split_volume_bytes)?;
+        output_bytes = parts
+            .iter()
+            .filter_map(|p| fs::metadata(p).ok().map(|m| m.len()))
+            .sum();
+    }
+
+    remove_sources_if_requested(&opts.sources, opts.delete_source_after);
+    ctx.report_progress(progress_total, progress_total, Some(&opts.output_path));
+
+    Ok(CreateResult {
+        output_path: opts.output_path.clone(),
+        entries_written,
+        input_bytes: total_input_bytes,
+        output_bytes,
+    })
+}
+
 fn find_winrar_cli() -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
     {
@@ -111,31 +305,73 @@ fn find_winrar_cli() -> Option<PathBuf> {
     None
 }
 
+struct RarSourceGuard {
+    path: PathBuf,
+    total_len: u64,
+    _temp: Option<tempfile::NamedTempFile>,
+}
+
+impl RarSourceGuard {
+    fn open(archive_path: &Path) -> Result<Self, ArchiveError> {
+        if is_numeric_split_path(archive_path) {
+            let mut mv = MultiVolumeReader::open(archive_path)?;
+            let total_len = mv.total_len();
+            let mut tmp = tempfile::Builder::new()
+                .prefix("archivepeak-rar-")
+                .suffix(".rar")
+                .tempfile()?;
+            std::io::copy(&mut mv, tmp.as_file_mut())?;
+            tmp.as_file_mut().flush()?;
+            let path = tmp.path().to_path_buf();
+            return Ok(Self {
+                path,
+                total_len,
+                _temp: Some(tmp),
+            });
+        }
+        let resolved = resolve_rar_primary_volume(archive_path);
+        let total_len = fs::metadata(&resolved)
+            .or_else(|_| fs::metadata(archive_path))?
+            .len();
+        Ok(Self {
+            path: resolved,
+            total_len,
+            _temp: None,
+        })
+    }
+
+    fn path(&self) -> &Path {
+        &self.path
+    }
+
+    fn len(&self) -> u64 {
+        self.total_len
+    }
+}
+
 fn open_rar_listing(
-    archive_path: &Path,
+    resolved_path: &Path,
     password: Option<&SecretString>,
 ) -> Result<unrar::OpenArchive<unrar::List, unrar::CursorBeforeHeader>, ArchiveError> {
-    let resolved = resolve_rar_primary_volume(archive_path);
     match password {
-        Some(pw) if !pw.is_empty() => RarArchive::with_password(&resolved, pw.expose().as_bytes())
+        Some(pw) if !pw.is_empty() => RarArchive::with_password(resolved_path, pw.expose().as_bytes())
             .open_for_listing()
             .map_err(map_rar_error),
-        _ => RarArchive::new(&resolved)
+        _ => RarArchive::new(resolved_path)
             .open_for_listing()
             .map_err(map_rar_error),
     }
 }
 
 fn open_rar_processing(
-    archive_path: &Path,
+    resolved_path: &Path,
     password: Option<&SecretString>,
 ) -> Result<unrar::OpenArchive<unrar::Process, unrar::CursorBeforeHeader>, ArchiveError> {
-    let resolved = resolve_rar_primary_volume(archive_path);
     match password {
-        Some(pw) if !pw.is_empty() => RarArchive::with_password(&resolved, pw.expose().as_bytes())
+        Some(pw) if !pw.is_empty() => RarArchive::with_password(resolved_path, pw.expose().as_bytes())
             .open_for_processing()
             .map_err(map_rar_error),
-        _ => RarArchive::new(&resolved)
+        _ => RarArchive::new(resolved_path)
             .open_for_processing()
             .map_err(map_rar_error),
     }
@@ -152,9 +388,9 @@ impl ArchiveFormat for RarEngine {
         limits: &SecurityLimits,
         password: Option<&SecretString>,
     ) -> Result<Vec<ArchiveEntryInfo>, ArchiveError> {
-        let compressed_len = fs::metadata(archive_path)?.len();
-        let mut guard = BombGuard::new(limits.clone(), compressed_len);
-        let mut cursor = open_rar_listing(archive_path, password)?;
+        let source = RarSourceGuard::open(archive_path)?;
+        let mut guard = BombGuard::new(limits.clone(), source.len());
+        let mut cursor = open_rar_listing(source.path(), password)?;
         let mut entries = Vec::new();
 
         while let Some(header_guard) = cursor.read_header().map_err(map_rar_error)? {
@@ -193,9 +429,7 @@ impl ArchiveFormat for RarEngine {
         ctx: &JobContext,
     ) -> Result<CreateResult, ArchiveError> {
         let Some(rar_cli) = find_winrar_cli() else {
-            return Err(ArchiveError::UnsupportedFormat(
-                "Membuat .rar membutuhkan WinRAR CLI (Rar.exe) terpasang; gunakan format bawaan 7z, ZIP, ISO, atau TAR.* (buka/ekstrak/uji RAR4 & RAR5 sudah built-in).".into(),
-            ));
+            return write_native_rar5_archive(opts, ctx);
         };
 
         ctx.check_point()?;
@@ -282,8 +516,8 @@ impl ArchiveFormat for RarEngine {
         let base_dest = Path::new(&opts.output_dir);
         fs::create_dir_all(base_dest)?;
 
-        let compressed_len = fs::metadata(archive_path)?.len();
-        let mut guard = BombGuard::new(opts.limits.clone(), compressed_len);
+        let source = RarSourceGuard::open(archive_path)?;
+        let mut guard = BombGuard::new(opts.limits.clone(), source.len());
         let zone_id = if opts.preserve_zone_id {
             read_archive_zone_id(archive_path)
         } else {
@@ -297,7 +531,7 @@ impl ArchiveFormat for RarEngine {
 
         // [OPTIMASI-NANAZIP] Resolve Smart Extraction / ElimDup prefix if enabled
         let (dest_root_owned, strip_root) = if opts.smart_extract || opts.eliminate_dup_root {
-            let listing = open_rar_listing(archive_path, pw.as_ref())?;
+            let listing = open_rar_listing(source.path(), pw.as_ref())?;
             let raw_names: Vec<String> = listing
                 .filter_map(Result::ok)
                 .map(|e| e.filename.to_string_lossy().into_owned())
@@ -317,7 +551,7 @@ impl ArchiveFormat for RarEngine {
         let mut dir_cache = DirCache::default();
         let _ = dir_cache.ensure_dir(dest_root);
 
-        let mut cursor = open_rar_processing(archive_path, pw.as_ref())?;
+        let mut cursor = open_rar_processing(source.path(), pw.as_ref())?;
         let mut processed = 0u64;
         let mut extracted = 0usize;
 
@@ -394,7 +628,7 @@ impl ArchiveFormat for RarEngine {
             }
 
             processed = processed.saturating_add(actual_len);
-            let est_total = compressed_len.max(processed.saturating_add(1));
+            let est_total = source.len().max(processed.saturating_add(1));
             ctx.report_progress(processed, est_total, Some(&rel_str));
             extracted += 1;
             cursor = next_cursor;
@@ -414,9 +648,9 @@ impl ArchiveFormat for RarEngine {
         ctx: &JobContext,
         password: Option<&SecretString>,
     ) -> Result<TestResult, ArchiveError> {
-        let compressed_len = fs::metadata(archive_path)?.len();
-        let mut guard = BombGuard::new(limits.clone(), compressed_len);
-        let mut cursor = open_rar_processing(archive_path, password)?;
+        let source = RarSourceGuard::open(archive_path)?;
+        let mut guard = BombGuard::new(limits.clone(), source.len());
+        let mut cursor = open_rar_processing(source.path(), password)?;
         let mut processed = 0u64;
         let mut tested = 0usize;
 
@@ -448,9 +682,9 @@ impl ArchiveFormat for RarEngine {
         password: Option<&SecretString>,
     ) -> Result<EntryPreview, ArchiveError> {
         let target_clean = path_to_forward_slash(&sanitize_entry_path(entry_path)?);
-        let compressed_len = fs::metadata(archive_path)?.len();
-        let mut guard = BombGuard::new(limits.clone(), compressed_len);
-        let mut cursor = open_rar_processing(archive_path, password)?;
+        let source = RarSourceGuard::open(archive_path)?;
+        let mut guard = BombGuard::new(limits.clone(), source.len());
+        let mut cursor = open_rar_processing(source.path(), password)?;
 
         let lower = target_clean.to_lowercase();
         let is_img = is_image_extension(&lower);
@@ -507,35 +741,90 @@ impl ArchiveFormat for RarEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::CompressionMethod;
+    use crate::engine::{CompressionMethod, ConflictPolicy};
     use crate::jobs::JobKind;
     use std::sync::Arc;
 
     #[test]
-    fn rar_is_strictly_read_only() {
+    fn creates_and_extracts_rar5_without_winrar() {
+        let tmp = TempDir::new().unwrap();
+        let src_dir = tmp.path().join("project");
+        let nested = src_dir.join("sub");
+        fs::create_dir_all(&nested).unwrap();
+        let f1 = src_dir.join("hello.txt");
+        let f2 = nested.join("data.bin");
+        fs::write(&f1, b"Hello ArchivePeak RAR5!\n").unwrap();
+        let payload: Vec<u8> = (0..4096).map(|i| (i % 251) as u8).collect();
+        fs::write(&f2, &payload).unwrap();
+
+        let out_rar = tmp.path().join("project.rar");
         let ctx = JobContext::standalone("r", JobKind::Create, "test", Arc::new(|_| {}));
-        let res = RarEngine.create(
-            &CreateArchiveOptions {
-                sources: vec!["a.txt".into()],
-                output_path: "out.rar".into(),
-                format: ArchiveFormatKind::Rar,
-                level: 5,
-                method: CompressionMethod::Auto,
-                threads: 0,
-                include_patterns: vec![],
-                exclude_patterns: vec![],
-                ignore_hidden: false,
-                delete_source_after: false,
-                password: None,
-                encrypt_filenames: false,
-                solid_archive: false,
-                dictionary_size_mb: 0,
-                split_volume_bytes: 0,
-            },
-            &ctx,
+        let res = RarEngine
+            .create(
+                &CreateArchiveOptions {
+                    sources: vec![src_dir.to_string_lossy().into_owned()],
+                    output_path: out_rar.to_string_lossy().into_owned(),
+                    format: ArchiveFormatKind::Rar,
+                    level: 5,
+                    method: CompressionMethod::Auto,
+                    threads: 0,
+                    include_patterns: vec![],
+                    exclude_patterns: vec![],
+                    ignore_hidden: false,
+                    delete_source_after: false,
+                    password: None,
+                    encrypt_filenames: false,
+                    solid_archive: false,
+                    dictionary_size_mb: 0,
+                    split_volume_bytes: 0,
+                },
+                &ctx,
+            )
+            .expect("native RAR5 create should succeed without WinRAR");
+        assert!(res.entries_written >= 2);
+        assert!(out_rar.exists());
+
+        let entries = RarEngine
+            .list(&out_rar, &SecurityLimits::default(), None)
+            .expect("list created rar5");
+        assert!(entries.iter().any(|e| e.path.ends_with("hello.txt")));
+        assert!(entries.iter().any(|e| e.path.ends_with("sub/data.bin")));
+
+        let integrity = RarEngine
+            .test_integrity(&out_rar, &SecurityLimits::default(), &ctx, None)
+            .expect("test integrity rar5");
+        assert!(integrity.ok);
+
+        let extract_dir = tmp.path().join("out");
+        RarEngine
+            .extract(
+                &ExtractArchiveOptions {
+                    archive_path: out_rar.to_string_lossy().into_owned(),
+                    output_dir: extract_dir.to_string_lossy().into_owned(),
+                    selected_entries: None,
+                    conflict_policy: ConflictPolicy::Overwrite,
+                    preserve_timestamps: true,
+                    ..Default::default()
+                },
+                &ctx,
+            )
+            .expect("extract created rar5");
+        assert_eq!(
+            fs::read(extract_dir.join("project").join("hello.txt")).unwrap(),
+            b"Hello ArchivePeak RAR5!\n"
         );
-        if find_winrar_cli().is_none() {
-            assert!(matches!(res, Err(ArchiveError::UnsupportedFormat(_))));
+        assert_eq!(
+            fs::read(extract_dir.join("project").join("sub").join("data.bin")).unwrap(),
+            payload
+        );
+        let sevenz_cli = Path::new(r"C:\Program Files\7-Zip\7z.exe");
+        if sevenz_cli.exists() {
+            let status = std::process::Command::new(sevenz_cli)
+                .arg("t")
+                .arg(&out_rar)
+                .status()
+                .expect("run 7z t");
+            assert!(status.success(), "7z t should validate generated RAR5");
         }
     }
 
@@ -559,5 +848,62 @@ mod tests {
         let dos: u32 = (46 << 25) | (3 << 21) | (15 << 16) | (10 << 11) | (30 << 5);
         let ts = dos_packed_datetime_to_unix(dos).expect("valid dos timestamp");
         assert!(ts > 1_700_000_000);
+    }
+
+    #[test]
+    fn lists_and_extracts_byte_split_rar_001() {
+        let tmp = TempDir::new().unwrap();
+        let src_file = tmp.path().join("notes.txt");
+        let content = "ArchivePeak byte-split RAR5 volume payload\n".repeat(120);
+        fs::write(&src_file, content.as_bytes()).unwrap();
+
+        let out_rar = tmp.path().join("notes.rar");
+        let ctx = JobContext::standalone("r2", JobKind::Create, "split-rar", Arc::new(|_| {}));
+        RarEngine
+            .create(
+                &CreateArchiveOptions {
+                    sources: vec![src_file.to_string_lossy().into_owned()],
+                    output_path: out_rar.to_string_lossy().into_owned(),
+                    format: ArchiveFormatKind::Rar,
+                    level: 5,
+                    method: CompressionMethod::Auto,
+                    threads: 0,
+                    include_patterns: vec![],
+                    exclude_patterns: vec![],
+                    ignore_hidden: false,
+                    delete_source_after: false,
+                    password: None,
+                    encrypt_filenames: false,
+                    solid_archive: false,
+                    dictionary_size_mb: 0,
+                    split_volume_bytes: 1500,
+                },
+                &ctx,
+            )
+            .expect("create split rar");
+
+        let part1 = tmp.path().join("notes.rar.001");
+        let part2 = tmp.path().join("notes.rar.002");
+        assert!(part1.exists() && part2.exists());
+
+        let entries = RarEngine
+            .list(&part2, &SecurityLimits::default(), None)
+            .expect("list byte-split rar from .002");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].path, "notes.txt");
+
+        let out_dir = tmp.path().join("extracted");
+        RarEngine
+            .extract(
+                &ExtractArchiveOptions {
+                    archive_path: part2.to_string_lossy().into_owned(),
+                    output_dir: out_dir.to_string_lossy().into_owned(),
+                    conflict_policy: ConflictPolicy::Overwrite,
+                    ..Default::default()
+                },
+                &ctx,
+            )
+            .expect("extract byte-split rar from .002");
+        assert_eq!(fs::read_to_string(out_dir.join("notes.txt")).unwrap(), content);
     }
 }

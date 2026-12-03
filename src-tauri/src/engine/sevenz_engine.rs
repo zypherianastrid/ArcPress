@@ -2,10 +2,11 @@ use std::fs::{self, File};
 use std::io::{BufReader, Read, Write};
 use std::path::Path;
 
-use sevenz_rust::lzma::LZMA2Options;
-use sevenz_rust::{
-    AesEncoderOptions, Error as SevenZError, Password, SevenZArchiveEntry, SevenZMethod,
-    SevenZMethodConfiguration, SevenZReader, SevenZWriter,
+use sevenz_rust2::encoder_options::{AesEncoderOptions, Lzma2Options};
+use sevenz_rust2::{
+    ArchiveEntry as SevenZArchiveEntry, ArchiveReader as SevenZReader,
+    ArchiveWriter as SevenZWriter, EncoderConfiguration as SevenZMethodConfiguration,
+    EncoderMethod as SevenZMethod, EntryDecision, Error as SevenZError, Password,
 };
 
 use crate::engine::io_helpers::{
@@ -56,13 +57,13 @@ fn map_sevenz_err(err: SevenZError) -> ArchiveError {
     }
 }
 
-fn build_lzma2_options(level: u32, dictionary_size_mb: u32) -> LZMA2Options {
-    let mut opts = LZMA2Options::with_preset(level.clamp(0, 9));
+fn build_lzma2_options(level: u32, dictionary_size_mb: u32) -> Lzma2Options {
+    let mut opts = Lzma2Options::from_level(level.clamp(0, 9));
     if dictionary_size_mb > 0 {
         let bytes = dictionary_size_mb
             .saturating_mul(1024 * 1024)
             .clamp(64 * 1024, 128 * 1024 * 1024);
-        opts.dict_size = bytes;
+        opts.set_dictionary_size(bytes);
     }
     opts
 }
@@ -99,16 +100,16 @@ impl ArchiveFormat for SevenzEngine {
         let reader_stream = MultiVolumeReader::open(archive_path)?;
         let total_len = reader_stream.total_len();
         let pw = to_sevenz_password(password);
-        let reader = SevenZReader::new(reader_stream, total_len, pw).map_err(map_sevenz_err)?;
+        let reader = SevenZReader::new(reader_stream, pw).map_err(map_sevenz_err)?;
 
         let mut guard = BombGuard::new(limits.clone(), total_len);
         let arch = reader.archive();
         let has_aes = password.is_some()
-            || arch.folders.iter().any(|folder| {
-                folder
+            || arch.blocks.iter().any(|block| {
+                block
                     .coders
                     .iter()
-                    .any(|c| c.decompression_method_id() == SevenZMethod::AES256SHA256.id())
+                    .any(|c| c.encoder_method_id() == SevenZMethod::ID_AES256_SHA256)
             });
 
         let mut entries = Vec::with_capacity(arch.files.len());
@@ -134,8 +135,8 @@ impl ArchiveFormat for SevenzEngine {
             };
 
             let mtime = if entry.has_last_modified_date {
-                // nt_time::FileTime to unix seconds
-                let secs = (entry.last_modified_date.to_raw() / 10_000_000) as i64 - 11_644_473_600;
+                let raw: u64 = entry.last_modified_date.into();
+                let secs = (raw / 10_000_000) as i64 - 11_644_473_600;
                 Some(secs)
             } else {
                 None
@@ -264,7 +265,7 @@ impl ArchiveFormat for SevenzEngine {
             .map(|s| SecretString::new(s.clone()));
         let pw = to_sevenz_password(pw_secret.as_ref());
 
-        let mut reader = SevenZReader::new(reader_stream, total_len, pw).map_err(map_sevenz_err)?;
+        let mut reader = SevenZReader::new(reader_stream, pw).map_err(map_sevenz_err)?;
         let raw_paths: Vec<String> = reader
             .archive()
             .files
@@ -301,42 +302,42 @@ impl ArchiveFormat for SevenzEngine {
         let _ = dir_cache.ensure_dir(dest_root);
         let mut inner_err: Option<ArchiveError> = None;
 
-        let res = reader.for_each_entries(|entry, stream| {
+        let res = reader.for_each_entries_with_decision(|entry, stream| {
             if let Err(e) = ctx.check_point() {
                 inner_err = Some(e);
-                return Ok(false);
+                return Ok(EntryDecision::Stop);
             }
             if let Err(e) = guard.record_entry() {
                 inner_err = Some(e);
-                return Ok(false);
+                return Ok(EntryDecision::Stop);
             }
             if entry.is_anti_item {
-                return Ok(true);
+                return Ok(EntryDecision::Continue);
             }
 
             let clean_rel = match sanitize_entry_path(&entry.name) {
                 Ok(p) => p,
                 Err(e) => {
                     inner_err = Some(e);
-                    return Ok(false);
+                    return Ok(EntryDecision::Stop);
                 }
             };
             let rel_str = path_to_forward_slash(&clean_rel);
 
             if !matches_selected(&selected, &rel_str) {
-                return Ok(true);
+                return Ok(EntryDecision::Continue);
             }
 
             let adjusted_rel = if let Some(ref prefix) = strip_root {
                 if let Some(stripped) = rel_str.strip_prefix(prefix) {
                     if stripped.is_empty() {
-                        return Ok(true);
+                        return Ok(EntryDecision::Continue);
                     }
                     match sanitize_entry_path(stripped) {
                         Ok(p) => p,
                         Err(e) => {
                             inner_err = Some(e);
-                            return Ok(false);
+                            return Ok(EntryDecision::Stop);
                         }
                     }
                 } else {
@@ -350,25 +351,25 @@ impl ArchiveFormat for SevenzEngine {
                 Ok(p) => p,
                 Err(e) => {
                     inner_err = Some(e);
-                    return Ok(false);
+                    return Ok(EntryDecision::Stop);
                 }
             };
 
             if entry.is_directory {
                 if let Err(e) = dir_cache.ensure_dir(&safe_target) {
                     inner_err = Some(e);
-                    return Ok(false);
+                    return Ok(EntryDecision::Stop);
                 }
                 extracted += 1;
-                return Ok(true);
+                return Ok(EntryDecision::Continue);
             }
 
             let final_target = match resolve_conflict_path(&safe_target, conflict_policy) {
                 Ok(Some(p)) => p,
-                Ok(None) => return Ok(true),
+                Ok(None) => return Ok(EntryDecision::Continue),
                 Err(e) => {
                     inner_err = Some(e);
-                    return Ok(false);
+                    return Ok(EntryDecision::Stop);
                 }
             };
 
@@ -377,7 +378,7 @@ impl ArchiveFormat for SevenzEngine {
                     Ok(pair) => pair,
                     Err(e) => {
                         inner_err = Some(e);
-                        return Ok(false);
+                        return Ok(EntryDecision::Stop);
                     }
                 };
 
@@ -394,7 +395,7 @@ impl ArchiveFormat for SevenzEngine {
                 Ok((w, _)) => w,
                 Err(e) => {
                     inner_err = Some(e);
-                    return Ok(false);
+                    return Ok(EntryDecision::Stop);
                 }
             };
             if let Err(e) = out_file
@@ -402,7 +403,7 @@ impl ArchiveFormat for SevenzEngine {
                 .and_then(|_| fast_out.ensure_final_len(&out_file, written))
             {
                 inner_err = Some(ArchiveError::Io(e));
-                return Ok(false);
+                return Ok(EntryDecision::Stop);
             }
             drop(out_file);
 
@@ -410,16 +411,16 @@ impl ArchiveFormat for SevenzEngine {
                 Ok(committed) => {
                     apply_zone_identifier(&committed, zone_id.as_deref());
                     if preserve_ts && entry.has_last_modified_date {
-                        let secs =
-                            (entry.last_modified_date.to_raw() / 10_000_000) as i64 - 11_644_473_600;
+                        let raw: u64 = entry.last_modified_date.into();
+                        let secs = (raw / 10_000_000) as i64 - 11_644_473_600;
                         apply_mtime(&committed, Some(secs));
                     }
                     extracted += 1;
-                    Ok(true)
+                    Ok(EntryDecision::Continue)
                 }
                 Err(e) => {
                     inner_err = Some(e);
-                    Ok(false)
+                    Ok(EntryDecision::Stop)
                 }
             }
         });
@@ -446,7 +447,7 @@ impl ArchiveFormat for SevenzEngine {
         let reader_stream = MultiVolumeReader::open(archive_path)?;
         let total_len = reader_stream.total_len();
         let pw = to_sevenz_password(password);
-        let mut reader = SevenZReader::new(reader_stream, total_len, pw).map_err(map_sevenz_err)?;
+        let mut reader = SevenZReader::new(reader_stream, pw).map_err(map_sevenz_err)?;
 
         let total_declared: u64 = reader
             .archive()
@@ -460,18 +461,18 @@ impl ArchiveFormat for SevenzEngine {
         let mut tested = 0usize;
         let mut inner_err: Option<ArchiveError> = None;
 
-        let res = reader.for_each_entries(|entry, stream| {
+        let res = reader.for_each_entries_with_decision(|entry, stream| {
             if let Err(e) = ctx.check_point() {
                 inner_err = Some(e);
-                return Ok(false);
+                return Ok(EntryDecision::Stop);
             }
             if let Err(e) = guard.record_entry() {
                 inner_err = Some(e);
-                return Ok(false);
+                return Ok(EntryDecision::Stop);
             }
             if let Err(e) = sanitize_entry_path(&entry.name) {
                 inner_err = Some(e);
-                return Ok(false);
+                return Ok(EntryDecision::Stop);
             }
             if !entry.is_directory {
                 let mut r = stream;
@@ -485,11 +486,11 @@ impl ArchiveFormat for SevenzEngine {
                     &entry.name,
                 ) {
                     inner_err = Some(e);
-                    return Ok(false);
+                    return Ok(EntryDecision::Stop);
                 }
             }
             tested += 1;
-            Ok(true)
+            Ok(EntryDecision::Continue)
         });
 
         if let Some(err) = inner_err {
@@ -516,7 +517,7 @@ impl ArchiveFormat for SevenzEngine {
         let reader_stream = MultiVolumeReader::open(archive_path)?;
         let total_len = reader_stream.total_len();
         let pw = to_sevenz_password(password);
-        let mut reader = SevenZReader::new(reader_stream, total_len, pw).map_err(map_sevenz_err)?;
+        let mut reader = SevenZReader::new(reader_stream, pw).map_err(map_sevenz_err)?;
 
         let lower = target_clean.to_lowercase();
         let is_img = is_image_extension(&lower);
@@ -526,20 +527,20 @@ impl ArchiveFormat for SevenzEngine {
         let mut result: Option<EntryPreview> = None;
         let mut inner_err: Option<ArchiveError> = None;
 
-        let res = reader.for_each_entries(|entry, stream| {
+        let res = reader.for_each_entries_with_decision(|entry, stream| {
             if let Err(e) = guard.record_entry() {
                 inner_err = Some(e);
-                return Ok(false);
+                return Ok(EntryDecision::Stop);
             }
             let rel = match sanitize_entry_path(&entry.name) {
                 Ok(p) => path_to_forward_slash(&p),
                 Err(e) => {
                     inner_err = Some(e);
-                    return Ok(false);
+                    return Ok(EntryDecision::Stop);
                 }
             };
             if rel != target_clean || entry.is_directory {
-                return Ok(true);
+                return Ok(EntryDecision::Continue);
             }
             if is_img && entry.size > PREVIEW_IMAGE_LIMIT as u64 {
                 result = Some(EntryPreview {
@@ -550,14 +551,14 @@ impl ArchiveFormat for SevenzEngine {
                     base64_data: None,
                     truncated: false,
                 });
-                return Ok(false);
+                return Ok(EntryDecision::Stop);
             }
 
             let mut buf = Vec::with_capacity((entry.size as usize).min(cap));
             let mut limited = stream.take((cap + 1) as u64);
             if let Err(e) = limited.read_to_end(&mut buf) {
                 inner_err = Some(ArchiveError::Io(e));
-                return Ok(false);
+                return Ok(EntryDecision::Stop);
             }
             let truncated = buf.len() > cap;
             if truncated {
@@ -565,10 +566,10 @@ impl ArchiveFormat for SevenzEngine {
             }
             if let Err(e) = guard.record_bytes(buf.len() as u64) {
                 inner_err = Some(e);
-                return Ok(false);
+                return Ok(EntryDecision::Stop);
             }
             result = Some(build_entry_preview(&rel, &buf, truncated));
-            Ok(false)
+            Ok(EntryDecision::Stop)
         });
 
         if let Some(err) = inner_err {
@@ -601,7 +602,7 @@ impl ArchiveFormat for SevenzEngine {
                 .for_each_entries(|entry, stream| {
                     let clean = path_to_forward_slash(
                         &sanitize_entry_path(&entry.name)
-                            .map_err(|e| sevenz_rust::Error::other(e.to_string()))?,
+                            .map_err(|e| SevenZError::Other(e.to_string().into()))?,
                     );
                     if incoming_names.contains(&clean) {
                         return Ok(true);
@@ -658,7 +659,7 @@ impl ArchiveFormat for SevenzEngine {
                 .for_each_entries(|entry, stream| {
                     let cur = path_to_forward_slash(
                         &sanitize_entry_path(&entry.name)
-                            .map_err(|e| sevenz_rust::Error::other(e.to_string()))?,
+                            .map_err(|e| SevenZError::Other(e.to_string().into()))?,
                     );
                     let mut updated = entry.clone();
                     if cur == old_clean {
@@ -708,7 +709,7 @@ impl ArchiveFormat for SevenzEngine {
                 .for_each_entries(|entry, stream| {
                     let cur = path_to_forward_slash(
                         &sanitize_entry_path(&entry.name)
-                            .map_err(|e| sevenz_rust::Error::other(e.to_string()))?,
+                            .map_err(|e| SevenZError::Other(e.to_string().into()))?,
                     );
                     let drop_it = targets
                         .iter()
@@ -743,9 +744,8 @@ where
     ) -> Result<(), ArchiveError>,
 {
     let reader_stream = MultiVolumeReader::open(archive_path)?;
-    let total_len = reader_stream.total_len();
     let pw = to_sevenz_password(password);
-    let mut reader = SevenZReader::new(reader_stream, total_len, pw).map_err(map_sevenz_err)?;
+    let mut reader = SevenZReader::new(reader_stream, pw).map_err(map_sevenz_err)?;
 
     let (atomic, out_file) = AtomicOutputFile::create(archive_path)?;
     let mut writer = SevenZWriter::new(std::io::BufWriter::new(out_file))
@@ -915,5 +915,54 @@ mod tests {
             )
             .expect("extract split 7z");
         assert_eq!(fs::read(out.join("data.txt")).unwrap(), payload);
+    }
+
+    #[test]
+    fn extracts_real_wsa_arm64_7z_when_present() {
+        let wsa_path = Path::new(
+            r"C:\Users\Administrator\Downloads\Compressed\WSA_2407.40000.4.0_x64_Release-Nightly-with-magisk-30.6.30600.-stable-GApps-13.0.7z",
+        );
+        if !wsa_path.exists() {
+            return;
+        }
+        let entries = SevenzEngine
+            .list(wsa_path, &SecurityLimits::default(), None)
+            .expect("list WSA 7z");
+        assert!(entries.len() >= 300, "Expected >=300 entries, got {}", entries.len());
+
+        // Verify all solid blocks (including Block 1 ARM64 0x0A) decode cleanly
+        let mv = MultiVolumeReader::open(wsa_path).expect("open WSA 7z");
+        let r = SevenZReader::new(mv, Password::empty()).expect("reader");
+        let folder_count = r.archive().blocks.len();
+        assert!(folder_count >= 2);
+        let mut mv1 = MultiVolumeReader::open(wsa_path).expect("reopen WSA 7z");
+        let empty_pw = Password::empty();
+        let blk1 = sevenz_rust2::BlockDecoder::new(1, 1, r.archive(), &empty_pw, &mut mv1);
+        blk1.for_each_entries(&mut |_entry, stream| {
+            std::io::copy(stream, &mut std::io::sink())?;
+            Ok(true)
+        })
+        .expect("decode ARM64 block 1");
+
+        let tmp = TempDir::new().unwrap();
+        let res = SevenzEngine
+            .extract(
+                &ExtractArchiveOptions {
+                    archive_path: wsa_path.to_string_lossy().into_owned(),
+                    output_dir: tmp.path().to_string_lossy().into_owned(),
+                    selected_entries: None,
+                    conflict_policy: ConflictPolicy::Overwrite,
+                    preserve_timestamps: true,
+                    limits: SecurityLimits::default(),
+                    password: None,
+                    smart_extract: false,
+                    eliminate_dup_root: true,
+                    preserve_zone_id: false,
+                },
+                &noop_ctx(JobKind::Extract),
+            )
+            .expect("extract WSA 7z");
+        assert!(res.entries_extracted >= 300);
+        assert!(tmp.path().join("WSA_2407.40000.4.0_x64/AppxManifest.xml").exists());
     }
 }

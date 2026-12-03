@@ -10,13 +10,22 @@ use system::StartupActionState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let mut win_state_builder = tauri_plugin_window_state::Builder::default()
+        .with_state_flags(
+            tauri_plugin_window_state::StateFlags::all()
+                - tauri_plugin_window_state::StateFlags::VISIBLE,
+        );
+    if system::is_compact_cli_launch() {
+        win_state_builder = win_state_builder.with_denylist(&["main"]);
+    }
+
     let builder = tauri::Builder::default()
         .manage(BackendState::default())
         .manage(StartupActionState::default())
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             system::handle_second_instance(app, args, cwd);
         }))
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(win_state_builder.build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
@@ -67,6 +76,8 @@ pub fn run() {
             commands::system::reveal_in_explorer,
             commands::system::inspect_paths_metadata,
             commands::system::list_local_directory,
+            commands::system::get_windows_accent_color,
+            commands::system::show_main_window,
         ]);
 
     // [OPTIMASI-01] Log fatal runtime startup error cleanly instead of uninformative expect panic

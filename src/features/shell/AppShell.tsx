@@ -7,6 +7,7 @@ import { ToastViewport } from '@/ui/feedback/Toast';
 import { CommandPalette, type CommandItem } from '@/ui/overlay/Overlays';
 import { TitleBar } from '@/ui/shell/TitleBar';
 import { CreateView } from '@/features/create/CreateView';
+import { QuickCompressView } from '@/features/create/QuickCompressView';
 import { ExtractView } from '@/features/extract/ExtractView';
 import { BrowseView } from '@/features/browse/BrowseView';
 import { MiniArchiveView } from '@/features/browse/MiniArchiveView';
@@ -26,6 +27,7 @@ const ShowcaseView = lazy(() =>
 import { subscribeNativeDragDrop } from '@/ipc/dialog';
 import { runBackupProfile } from '@/ipc/archive';
 import {
+  getWindowsAccentColor,
   subscribeSecondInstanceAction,
   takeStartupAction,
   type StartupAction,
@@ -37,6 +39,7 @@ import {
   fetchAppMeta,
   getIsWindowMaximized,
   minimizeAppWindow,
+  showMainWindow,
   subscribeWindowResize,
   toggleMaximizeAppWindow,
 } from '@/ipc/window';
@@ -58,6 +61,76 @@ const NAV_ITEMS: NavConfig[] = [
   { id: 'history', icon: 'history', labelKey: 'history', subtitleKey: 'subtitleHistory' },
   { id: 'settings', icon: 'settings', labelKey: 'settings', subtitleKey: 'subtitleSettings' },
 ];
+
+const DYNAMIC_ACCENT_PROPS = [
+  '--accent',
+  '--accent-hover',
+  '--accent-active',
+  '--accent-contrast',
+  '--accent-subtle',
+  '--status-running-fg',
+  '--status-running-bg',
+] as const;
+
+function parseHexRgb(hex: string): [number, number, number] | null {
+  const clean = hex.trim().replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+  return [
+    Number.parseInt(clean.slice(0, 2), 16),
+    Number.parseInt(clean.slice(2, 4), 16),
+    Number.parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+function clampByte(n: number): number {
+  return Math.max(0, Math.min(255, Math.round(n)));
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+  return `#${[r, g, b].map((v) => clampByte(v).toString(16).padStart(2, '0')).join('')}`;
+}
+
+function mixRgb(a: [number, number, number], b: [number, number, number], t: number): [number, number, number] {
+  return [
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t,
+    a[2] + (b[2] - a[2]) * t,
+  ];
+}
+
+function applyDynamicWindowsAccent(hex: string, themeMode: 'dark' | 'light' | 'system'): void {
+  const root = document.documentElement;
+  const rgb = parseHexRgb(hex);
+  if (!rgb) return;
+  const isDark =
+    themeMode === 'dark' ||
+    (themeMode === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+
+  const [r, g, b] = rgb;
+  // Ensure legible saturation/luminance on dark surfaces while preserving exact Windows hue on light surfaces
+  const primary = isDark ? mixRgb(rgb, [255, 255, 255], 0.22) : rgb;
+  const hover = isDark ? mixRgb(primary, [255, 255, 255], 0.16) : mixRgb(primary, [0, 0, 0], 0.12);
+  const active = isDark ? mixRgb(primary, [0, 0, 0], 0.14) : mixRgb(primary, [0, 0, 0], 0.22);
+  const luminance = (0.299 * primary[0] + 0.587 * primary[1] + 0.114 * primary[2]) / 255;
+  const contrast = luminance > 0.56 ? '#0B0D14' : '#FFFFFF';
+  const subtle = `rgba(${clampByte(r)}, ${clampByte(g)}, ${clampByte(b)}, ${isDark ? 0.2 : 0.13})`;
+
+  const primaryHex = rgbToHex(primary[0], primary[1], primary[2]);
+  root.style.setProperty('--accent', primaryHex);
+  root.style.setProperty('--accent-hover', rgbToHex(hover[0], hover[1], hover[2]));
+  root.style.setProperty('--accent-active', rgbToHex(active[0], active[1], active[2]));
+  root.style.setProperty('--accent-contrast', contrast);
+  root.style.setProperty('--accent-subtle', subtle);
+  root.style.setProperty('--status-running-fg', primaryHex);
+  root.style.setProperty('--status-running-bg', subtle);
+}
+
+function clearDynamicWindowsAccent(): void {
+  const root = document.documentElement;
+  for (const prop of DYNAMIC_ACCENT_PROPS) {
+    root.style.removeProperty(prop);
+  }
+}
 
 export function AppShell() {
   const activeNav = useAppStore((s) => s.activeNav);
@@ -91,6 +164,22 @@ export function AppShell() {
     }
     return null;
   });
+  const [quickCompressTask, setQuickCompressTask] = useState<{
+    paths: string[];
+    format: 'zip' | 'sevenZ' | 'rar' | 'tarZst';
+  } | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const params = new URLSearchParams(window.location.search);
+    const qFmt = params.get('quick');
+    const qPath = params.get('path');
+    if (
+      qPath &&
+      (qFmt === 'zip' || qFmt === 'sevenZ' || qFmt === 'rar' || qFmt === 'tarZst')
+    ) {
+      return { paths: [qPath], format: qFmt };
+    }
+    return null;
+  });
   const [hashTargetPath, setHashTargetPath] = useState<string | null>(null);
   const [toolsTab, setToolsTab] = useState<ToolsTab>('checksum');
 
@@ -104,6 +193,26 @@ export function AppShell() {
     root.dataset.accent = accent;
     root.dataset.density = density;
     root.dataset.reducedMotion = reducedMotion ? 'true' : 'false';
+
+    if (accent !== 'windows') {
+      clearDynamicWindowsAccent();
+      return;
+    }
+
+    let cancelled = false;
+    const syncWindowsAccent = () => {
+      void getWindowsAccentColor().then((hex) => {
+        if (!cancelled) {
+          applyDynamicWindowsAccent(hex, theme);
+        }
+      });
+    };
+    syncWindowsAccent();
+    window.addEventListener('focus', syncWindowsAccent);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', syncWindowsAccent);
+    };
   }, [locale, theme, accent, density, reducedMotion]);
 
   const applyStartupAction = useCallback(
@@ -111,7 +220,26 @@ export function AppShell() {
       if (!action || action.paths.length === 0) return;
       if (action.mode === 'openBrowse') {
         // [OPTIMASI-MINIWIN] Double-clicking an archive opens WinRAR-style compact Mini-Window
+        setQuickCompressTask(null);
         setMiniArchivePath(action.paths[0]!);
+        void enterMiniWindowMode();
+      } else if (
+        action.mode === 'quickCompressZip' ||
+        action.mode === 'quickCompress7z' ||
+        action.mode === 'quickCompressRar' ||
+        action.mode === 'quickCompressTarZst'
+      ) {
+        const formatMap = {
+          quickCompressZip: 'zip',
+          quickCompress7z: 'sevenZ',
+          quickCompressRar: 'rar',
+          quickCompressTarZst: 'tarZst',
+        } as const;
+        setMiniArchivePath(null);
+        setQuickCompressTask({
+          paths: action.paths,
+          format: formatMap[action.mode],
+        });
         void enterMiniWindowMode();
       } else if (action.mode === 'extractSmart') {
         setDroppedExtractMode('smart');
@@ -147,9 +275,18 @@ export function AppShell() {
       if (active) setRuntimeMeta(meta);
     });
 
-    void takeStartupAction().then((action) => {
-      if (active) applyStartupAction(action);
-    });
+    void takeStartupAction()
+      .then((action) => {
+        if (active) applyStartupAction(action);
+      })
+      .finally(() => {
+        if (!active) return;
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => {
+            if (active) void showMainWindow();
+          });
+        });
+      });
 
     void subscribeSecondInstanceAction((action) => {
       if (active) applyStartupAction(action);
@@ -451,11 +588,13 @@ export function AppShell() {
     </>
   );
 
+  const isCompactMode = Boolean(miniArchivePath || quickCompressTask);
+
   return (
     <Box
       className="ap-window"
       data-maximized={isMaximized ? 'true' : 'false'}
-      data-mini={miniArchivePath ? 'true' : 'false'}
+      data-mini={isCompactMode ? 'true' : 'false'}
     >
       <TitleBar
         subtitle={currentSubtitle}
@@ -466,7 +605,7 @@ export function AppShell() {
       />
 
       <Box className="ap-main-shell">
-        {!miniArchivePath ? (
+        {!isCompactMode ? (
           <Box as="nav" aria-label={t.nav.landmarkLabel} className="ap-sidebar">
             <Box className="ap-sidebar-nav-list" role="tablist" aria-orientation="vertical">
               {isSidebarNav ? (
@@ -519,6 +658,18 @@ export function AppShell() {
                   setMiniArchivePath(null);
                   setDroppedBrowseArchive(path);
                   setActiveNav('browse');
+                  void exitMiniWindowMode();
+                }}
+              />
+            ) : quickCompressTask ? (
+              <QuickCompressView
+                paths={quickCompressTask.paths}
+                format={quickCompressTask.format}
+                onExpandToFull={() => {
+                  const pathsToKeep = quickCompressTask.paths;
+                  setQuickCompressTask(null);
+                  setDroppedCreatePaths(pathsToKeep);
+                  setActiveNav('create');
                   void exitMiniWindowMode();
                 }}
               />

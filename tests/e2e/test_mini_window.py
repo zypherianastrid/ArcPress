@@ -61,13 +61,15 @@ def run_mini_window_checks() -> None:
             errors: list[str] = []
             page.on("pageerror", lambda err: errors.append(str(err)))
 
-            # 1. Verify default extract folder for .zip, .rar, .7z, .7zip, .iso in Mini-Window
+            # 1. Verify default extract folder for .zip, .rar, .7z, .7zip, .iso & split volumes (.002, .z01) in Mini-Window
             cases = [
                 ("D:\\Downloads\\ProjectBundle.zip", "D:\\Downloads\\ProjectBundle"),
                 ("D:\\Downloads\\ArchiveBundle.rar", "D:\\Downloads\\ArchiveBundle"),
                 ("D:\\Downloads\\BackupData.7z", "D:\\Downloads\\BackupData"),
                 ("D:\\Downloads\\LegacyPack.7zip", "D:\\Downloads\\LegacyPack"),
                 ("D:\\Downloads\\SystemImage.iso", "D:\\Downloads\\SystemImage"),
+                ("D:\\Downloads\\SplitPack.7z.002", "D:\\Downloads\\SplitPack"),
+                ("D:\\Downloads\\DiskBundle.z01", "D:\\Downloads\\DiskBundle"),
             ]
             for archive_path, expected_dest in cases:
                 q = urllib.parse.urlencode({"mini": "1", "archive": archive_path})
@@ -108,6 +110,14 @@ def run_mini_window_checks() -> None:
             page.get_by_test_id("mini-expand-btn").click()
             page.get_by_test_id("sidebar-nav-browse").wait_for(state="visible", timeout=3000)
             page.get_by_test_id("browse-extract-all-btn").wait_for(state="visible", timeout=2000)
+
+            # 4. Verify Quick Compress compact window for folder -> .rar without WinRAR
+            q_quick = urllib.parse.urlencode({"quick": "rar", "path": "D:\\Projects\\MyFolder"})
+            page.goto(f"{BASE_URL}/?{q_quick}", wait_until="networkidle")
+            qc_win = page.get_by_test_id("quick-compress-window")
+            qc_win.wait_for(state="visible", timeout=3000)
+            assert "MyFolder.rar" in qc_win.inner_text()
+            page.get_by_test_id("quick-compress-open-btn").wait_for(state="visible", timeout=3000)
 
             assert_zero_forbidden_native(page)
             assert not errors, f"Uncaught page errors: {errors}"

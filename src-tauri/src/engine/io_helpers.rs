@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crc32fast::Hasher as Crc32Hasher;
 use globset::{Glob, GlobSet, GlobSetBuilder};
@@ -11,7 +12,7 @@ use walkdir::WalkDir;
 use crate::engine::perf::{self, DirCache};
 use crate::error::ArchiveError;
 use crate::jobs::JobContext;
-use crate::security::BombGuard;
+use crate::security::{AtomicBombGuard, BombGuard};
 
 thread_local! {
     static STREAM_COPY_BUF: RefCell<Vec<u8>> = RefCell::new(vec![0u8; 512 * 1024]);
@@ -251,13 +252,7 @@ enum FastExtractKind {
 pub struct FastExtractFile(Option<FastExtractKind>);
 
 impl FastExtractFile {
-    pub fn create(
-        final_path: &Path,
-        expected_bytes: u64,
-        dir_cache: &mut DirCache,
-    ) -> Result<(Self, File), ArchiveError> {
-        dir_cache.ensure_parent(final_path)?;
-
+    fn open_direct_or_atomic(final_path: &Path, expected_bytes: u64) -> Result<(Self, File), ArchiveError> {
         let mut opts = OpenOptions::new();
         opts.write(true).create_new(true);
         #[cfg(windows)]
@@ -294,6 +289,23 @@ impl FastExtractFile {
         }
     }
 
+    pub fn create(
+        final_path: &Path,
+        expected_bytes: u64,
+        dir_cache: &mut DirCache,
+    ) -> Result<(Self, File), ArchiveError> {
+        dir_cache.ensure_parent(final_path)?;
+        Self::open_direct_or_atomic(final_path, expected_bytes)
+    }
+
+    /// Creates an extraction handle when parent directories have already been pre-created.
+    pub fn create_in_verified_dir(
+        final_path: &Path,
+        expected_bytes: u64,
+    ) -> Result<(Self, File), ArchiveError> {
+        Self::open_direct_or_atomic(final_path, expected_bytes)
+    }
+
     pub fn ensure_final_len(&self, file: &File, written: u64) -> io::Result<()> {
         if let Some(FastExtractKind::Direct { preallocated, .. }) = &self.0 {
             if *preallocated > 0 && written != *preallocated {
@@ -301,6 +313,21 @@ impl FastExtractFile {
             }
         }
         Ok(())
+    }
+
+    /// Sets file mtime on the open handle before dropping it, avoiding a second NTFS open+Defender scan.
+    pub fn commit_with_mtime(
+        self,
+        file: File,
+        written: u64,
+        mtime: Option<i64>,
+    ) -> Result<PathBuf, ArchiveError> {
+        let mut file = file;
+        file.flush()?;
+        self.ensure_final_len(&file, written)?;
+        crate::engine::apply_mtime_to_file(&file, mtime);
+        drop(file);
+        self.commit()
     }
 
     pub fn commit(mut self) -> Result<PathBuf, ArchiveError> {
@@ -417,6 +444,37 @@ pub fn stream_copy_guarded_with_buf<R: Read, W: Write>(
     }
 
     Ok((entry_written, hasher.finalize()))
+}
+
+/// [OPTIMASI-PERF] Parallel-safe stream copy skipping redundant CRC32 hashing when the caller
+/// (e.g. `zip::ZipArchive`) already verifies entry CRC32 while decompressing.
+pub fn stream_copy_no_crc_atomic<R: Read, W: Write>(
+    reader: &mut R,
+    writer: &mut W,
+    bomb_guard: &AtomicBombGuard,
+    ctx: &JobContext,
+    processed_atomic: &AtomicU64,
+    total_bytes: u64,
+    current_label: &str,
+    buf: &mut [u8],
+) -> Result<u64, ArchiveError> {
+    let mut entry_written = 0u64;
+    loop {
+        ctx.check_point()?;
+        let n = reader.read(buf)?;
+        if n == 0 {
+            break;
+        }
+        let chunk = &buf[..n];
+        bomb_guard.record_bytes(n as u64)?;
+        writer.write_all(chunk)?;
+        entry_written += n as u64;
+        let done = processed_atomic
+            .fetch_add(n as u64, Ordering::Relaxed)
+            .saturating_add(n as u64);
+        ctx.report_progress(done, total_bytes, Some(current_label));
+    }
+    Ok(entry_written)
 }
 
 /// Streams bytes from `reader` into optional `writer`, enforcing `JobContext` pause/cancel,

@@ -49,7 +49,7 @@ mod tests {
     #[test]
     fn returns_valid_app_meta() {
         let meta = get_app_meta();
-        assert_eq!(meta.version, "1.0.0");
+        assert_eq!(meta.version, env!("CARGO_PKG_VERSION"));
         assert!(!meta.platform.is_empty());
         assert!(meta.threads >= 1);
     }

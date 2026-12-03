@@ -59,7 +59,7 @@ export interface SourceQueueItem {
   kindLabel: string;
 }
 
-type PrimaryFormat = 'sevenZ' | 'zip' | 'tarZst' | 'tarGz';
+type PrimaryFormat = 'sevenZ' | 'zip' | 'rar' | 'tarZst' | 'tarGz';
 type PresetKey = string;
 type SplitChoice = 'none' | '10m' | '100m' | '700m' | '4g';
 
@@ -540,7 +540,11 @@ export function CreateView({
       : 0;
 
   const primaryFormatValue: PrimaryFormat =
-    format === 'sevenZ' || format === 'zip' || format === 'tarZst' || format === 'tarGz'
+    format === 'sevenZ' ||
+    format === 'zip' ||
+    format === 'rar' ||
+    format === 'tarZst' ||
+    format === 'tarGz'
       ? format
       : 'sevenZ';
 
@@ -681,6 +685,7 @@ export function CreateView({
                   options={[
                     { value: 'sevenZ', label: '7z' },
                     { value: 'zip', label: 'ZIP' },
+                    { value: 'rar', label: 'RAR' },
                     { value: 'tarZst', label: 'TAR.ZST' },
                     { value: 'tarGz', label: 'TAR.GZ' },
                   ]}
@@ -843,6 +848,7 @@ export function CreateView({
                     options={[
                       { value: 'sevenZ', label: '7z (LZMA2)' },
                       { value: 'zip', label: 'ZIP' },
+                      { value: 'rar', label: 'RAR (RAR5)' },
                       { value: 'tar', label: 'TAR' },
                       { value: 'tarGz', label: 'TAR.GZ' },
                       { value: 'tarBz2', label: 'TAR.BZ2' },

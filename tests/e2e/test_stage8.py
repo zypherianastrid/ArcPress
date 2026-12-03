@@ -113,8 +113,8 @@ def run_stage8_checks() -> None:
             page.get_by_test_id("settings-reset-confirm-confirm").click()
             confirm.wait_for(state="hidden", timeout=2000)
 
-            assert page.evaluate("document.documentElement.dataset.theme") == "dark"
-            assert page.evaluate("document.documentElement.dataset.accent") == "blue"
+            assert page.evaluate("document.documentElement.dataset.theme") == "light"
+            assert page.evaluate("document.documentElement.dataset.accent") == "windows"
             assert page.evaluate("document.documentElement.lang") == "id"
 
             assert not errors, f"Uncaught page errors: {errors}"

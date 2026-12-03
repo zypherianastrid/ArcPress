@@ -73,8 +73,37 @@ export function splitPathDirAndName(fullPath: string): { dir: string; name: stri
   };
 }
 
+export const ARCHIVE_PICKER_EXTENSIONS: string[] = [
+  'zip',
+  'z01',
+  'z02',
+  'z03',
+  '7z',
+  '7zip',
+  'rar',
+  'r00',
+  'r01',
+  'r02',
+  'tar',
+  'gz',
+  'tgz',
+  'bz2',
+  'tbz2',
+  'xz',
+  'txz',
+  'zst',
+  'tzst',
+  'lz4',
+  'asar',
+  'iso',
+  '001',
+  '002',
+  '003',
+];
+
 export function stripArchiveExtension(fileName: string): string {
-  const withoutSplit = /\.\d{3}$/.test(fileName) ? fileName.slice(0, -4) : fileName;
+  const splitNumMatch = /\.\d{3,4}$/.exec(fileName);
+  const withoutSplit = splitNumMatch ? fileName.slice(0, splitNumMatch.index) : fileName;
   const lower = withoutSplit.toLowerCase();
   if (lower.endsWith('.rar')) {
     const rarStem = withoutSplit.slice(0, -4);
@@ -84,12 +113,18 @@ export function stripArchiveExtension(fileName: string): string {
     }
     return rarStem || 'arsip';
   }
-  if (/\.r\d{2}$/i.test(lower)) {
-    return withoutSplit.slice(0, -4) || 'arsip';
+  if (/\.r\d{2,}$/i.test(lower) || /\.z\d{2,}$/i.test(lower)) {
+    const idx = withoutSplit.lastIndexOf('.');
+    return (idx > 0 ? withoutSplit.slice(0, idx) : withoutSplit) || 'arsip';
   }
   for (const ext of ['.tar.gz', '.tar.bz2', '.tar.xz', '.tar.zst', '.tgz', '.tbz2', '.txz', '.tzst', '.zip', '.7zip', '.7z', '.rar', '.tar', '.asar', '.iso', '.gz', '.bz2', '.xz', '.zst', '.lz4']) {
     if (lower.endsWith(ext)) {
-      return withoutSplit.slice(0, withoutSplit.length - ext.length) || 'arsip';
+      const base = withoutSplit.slice(0, withoutSplit.length - ext.length);
+      const partMatch = /\.part\d+$/i.exec(base);
+      if (partMatch && partMatch.index > 0) {
+        return base.slice(0, partMatch.index) || 'arsip';
+      }
+      return base || 'arsip';
     }
   }
   const dot = withoutSplit.lastIndexOf('.');
@@ -130,10 +165,10 @@ export function proposeExtractFolder(
 
 export function isArchiveFileName(name: string): boolean {
   const lower = name.toLowerCase();
-  if (/\.\d{3}$/.test(lower)) {
-    return isArchiveFileName(lower.slice(0, -4));
+  if (/\.\d{3,4}$/.test(lower)) {
+    return true;
   }
-  if (/\.r\d{2}$/.test(lower)) {
+  if (/\.r\d{2,}$/.test(lower) || /\.z\d{2,}$/.test(lower)) {
     return true;
   }
   return [

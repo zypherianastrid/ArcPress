@@ -1,32 +1,81 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs::{self, File};
-use std::io::{BufReader, BufWriter, Cursor, Read, Seek, SeekFrom, Write};
-use std::path::Path;
+use std::io::{self, BufReader, BufWriter, Cursor, Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod as ZipCompression, ZipArchive, ZipWriter};
 
 use crate::engine::io_helpers::{
-    collect_source_files, resolve_conflict_path, stream_copy_guarded, stream_copy_guarded_with_buf,
-    AtomicOutputFile, FastExtractFile,
+    collect_source_files, resolve_conflict_path, stream_copy_guarded,
+    stream_copy_guarded_with_buf, stream_copy_no_crc_atomic, AtomicOutputFile, FastExtractFile,
 };
 use crate::engine::perf::{self, DirCache};
-use crate::engine::split_volume::{is_split_volume_path, split_file_into_volumes, MultiVolumeReader};
+use crate::engine::split_volume::{
+    is_split_or_multidisk_zip, split_file_into_volumes, ZipStreamReader,
+};
 use crate::engine::{
-    apply_mtime, apply_zone_identifier, build_entry_preview, is_image_extension,
-    matches_selected, path_to_forward_slash, read_archive_zone_id, remove_sources_if_requested,
+    apply_zone_identifier, build_entry_preview, is_image_extension, matches_selected,
+    path_to_forward_slash, read_archive_zone_id, remove_sources_if_requested,
     resolve_smart_extract_root, ArchiveEntryInfo, ArchiveFormat, ArchiveFormatKind,
-    CompressionMethod, CreateArchiveOptions, CreateResult, EntryPreview, ExtractArchiveOptions,
-    ExtractResult, PreviewKind, TestResult, PREVIEW_IMAGE_LIMIT, PREVIEW_TEXT_LIMIT,
+    CompressionMethod, CreateArchiveOptions, CreateResult, EntryPreview,
+    ExtractArchiveOptions, ExtractResult, PreviewKind, TestResult, PREVIEW_IMAGE_LIMIT,
+    PREVIEW_TEXT_LIMIT,
 };
 use crate::error::ArchiveError;
 use crate::jobs::JobContext;
 use crate::security::{
-    resolve_safe_destination, sanitize_entry_path, BombGuard, SecretString, SecurityLimits,
+    resolve_safe_destination, sanitize_entry_path, AtomicBombGuard, BombGuard, SecretString,
+    SecurityLimits,
 };
 
 pub struct ZipEngine;
+
+/// Lazy-reopening reader wrapper enabling zero-reparse `ZipArchive::clone()` across worker threads.
+struct SharedPathReader {
+    path: PathBuf,
+    reader: Option<BufReader<ZipStreamReader>>,
+}
+
+impl SharedPathReader {
+    fn from_open(path: &Path, mv: ZipStreamReader) -> Self {
+        Self {
+            path: path.to_path_buf(),
+            reader: Some(BufReader::with_capacity(256 * 1024, mv)),
+        }
+    }
+
+    fn ensure_reader(&mut self) -> io::Result<&mut BufReader<ZipStreamReader>> {
+        if self.reader.is_none() {
+            let mv = ZipStreamReader::open(&self.path)
+                .map_err(|e| io::Error::other(e.to_string()))?;
+            self.reader = Some(BufReader::with_capacity(256 * 1024, mv));
+        }
+        Ok(self.reader.as_mut().expect("reader initialized"))
+    }
+}
+
+impl Clone for SharedPathReader {
+    fn clone(&self) -> Self {
+        Self {
+            path: self.path.clone(),
+            reader: None,
+        }
+    }
+}
+
+impl Read for SharedPathReader {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.ensure_reader()?.read(buf)
+    }
+}
+
+impl Seek for SharedPathReader {
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        self.ensure_reader()?.seek(pos)
+    }
+}
 
 fn map_zip_err(err: zip::result::ZipError) -> ArchiveError {
     match err {
@@ -78,7 +127,7 @@ fn zip_datetime_to_unix(dt: Option<zip::DateTime>) -> Option<i64> {
 impl ZipEngine {
     /// [OPTIMASI-14] Updates the central-directory comment of an existing ZIP archive atomically.
     pub fn set_zip_comment(archive_path: &Path, comment: &str) -> Result<(), ArchiveError> {
-        if is_split_volume_path(archive_path) {
+        if is_split_or_multidisk_zip(archive_path) {
             return Err(ArchiveError::UnsupportedFormat(
                 "Editing split multi-volume archives is not supported".into(),
             ));
@@ -127,7 +176,7 @@ impl ArchiveFormat for ZipEngine {
         limits: &SecurityLimits,
         _password: Option<&SecretString>,
     ) -> Result<Vec<ArchiveEntryInfo>, ArchiveError> {
-        let mv = MultiVolumeReader::open(archive_path)?;
+        let mv = ZipStreamReader::open(archive_path)?;
         let compressed_len = mv.total_len();
         let mut archive = ZipArchive::new(BufReader::new(mv)).map_err(map_zip_err)?;
 
@@ -475,10 +524,10 @@ impl ArchiveFormat for ZipEngine {
         let base_dest = Path::new(&opts.output_dir);
         fs::create_dir_all(base_dest)?;
 
-        let mv = MultiVolumeReader::open(archive_path)?;
-        let archive_bytes = mv.total_len();
-        let mut archive =
-            ZipArchive::new(BufReader::with_capacity(1024 * 1024, mv)).map_err(map_zip_err)?;
+        let primary_mv = ZipStreamReader::open(archive_path)?;
+        let archive_bytes = primary_mv.total_len();
+        let base_archive = ZipArchive::new(SharedPathReader::from_open(archive_path, primary_mv))
+            .map_err(map_zip_err)?;
         let zone_id = if opts.preserve_zone_id {
             read_archive_zone_id(archive_path)
         } else {
@@ -491,15 +540,13 @@ impl ArchiveFormat for ZipEngine {
             .filter(|s| !s.is_empty())
             .map(|s| SecretString::new(s.clone()));
 
-        let mut guard = BombGuard::new(opts.limits.clone(), archive_bytes);
-        let mut total_declared: u64 = 0;
-        let mut raw_paths = Vec::with_capacity(archive.len());
-        for i in 0..archive.len() {
-            if let Ok(entry) = archive.by_index_raw(i) {
-                total_declared = total_declared.saturating_add(entry.size());
-                raw_paths.push(entry.name().to_string());
-            }
-        }
+        // Zero-seek central directory scan via `file_names()` + `decompressed_size()`
+        let total_declared = base_archive
+            .decompressed_size()
+            .and_then(|v| u64::try_from(v).ok())
+            .unwrap_or_else(|| archive_bytes.saturating_mul(2));
+        let raw_paths: Vec<String> = base_archive.file_names().map(|s| s.to_string()).collect();
+
         // [OPTIMASI-NANAZIP] Smart Extraction (-sps) & Eliminate Duplicate Root Folder
         let (dest_root, strip_root) = resolve_smart_extract_root(
             archive_path,
@@ -508,39 +555,28 @@ impl ArchiveFormat for ZipEngine {
             opts.smart_extract,
             opts.eliminate_dup_root,
         );
+        let dest_is_fresh_empty = fs::symlink_metadata(&dest_root).is_err();
         fs::create_dir_all(&dest_root)?;
+
+        struct PlannedZipFile {
+            index: usize,
+            safe_target: PathBuf,
+            rel_str: String,
+        }
+
+        let guard = AtomicBombGuard::new(opts.limits.clone(), archive_bytes);
         let mut dir_cache = DirCache::default();
         let _ = dir_cache.ensure_dir(&dest_root);
 
-        let mut processed = 0u64;
-        let mut extracted_count = 0usize;
+        let mut dirs_to_create = BTreeSet::<PathBuf>::new();
+        let mut file_tasks = Vec::<PlannedZipFile>::with_capacity(raw_paths.len());
+        let mut seen_targets = HashSet::<PathBuf>::with_capacity(raw_paths.len());
+        let mut has_duplicate_paths = false;
+        let mut dir_entries_count = 0usize;
 
-        for i in 0..archive.len() {
+        for (index, raw_name) in raw_paths.iter().enumerate() {
             ctx.check_point()?;
-            guard.record_entry()?;
-
-            let is_encrypted = archive
-                .by_index_raw(i)
-                .map(|e| e.encrypted())
-                .unwrap_or(false);
-
-            let mut entry = if is_encrypted {
-                let Some(pw) = &pw_secret else {
-                    return Err(ArchiveError::WrongPassword);
-                };
-                archive
-                    .by_index_decrypt(i, pw.expose().as_bytes())
-                    .map_err(map_zip_err)?
-            } else {
-                archive.by_index(i).map_err(map_zip_err)?
-            };
-
-            if entry.is_symlink() {
-                return Err(ArchiveError::SymlinkBlocked(entry.name().to_string()));
-            }
-
-            let raw_name = entry.name().to_string();
-            let clean_rel = sanitize_entry_path(&raw_name)?;
+            let clean_rel = sanitize_entry_path(raw_name)?;
             let rel_str = path_to_forward_slash(&clean_rel);
 
             if !matches_selected(&opts.selected_entries, &rel_str) {
@@ -554,53 +590,158 @@ impl ArchiveFormat for ZipEngine {
                     }
                     sanitize_entry_path(stripped)?
                 } else {
-                    clean_rel.clone()
+                    clean_rel
                 }
             } else {
-                clean_rel.clone()
+                clean_rel
             };
 
             let safe_target = resolve_safe_destination(&dest_root, &adjusted_rel)?;
-
-            if entry.is_dir() {
-                dir_cache.ensure_dir(&safe_target)?;
-                extracted_count += 1;
+            if raw_name.ends_with('/') || raw_name.ends_with('\\') {
+                guard.record_entry()?;
+                dirs_to_create.insert(safe_target);
+                dir_entries_count += 1;
                 continue;
             }
 
-            let Some(final_target) = resolve_conflict_path(&safe_target, opts.conflict_policy)? else {
-                continue;
+            if let Some(parent) = safe_target.parent() {
+                if !parent.as_os_str().is_empty() {
+                    dirs_to_create.insert(parent.to_path_buf());
+                }
+            }
+            if !seen_targets.insert(safe_target.clone()) {
+                has_duplicate_paths = true;
+            }
+            file_tasks.push(PlannedZipFile {
+                index,
+                safe_target,
+                rel_str,
+            });
+        }
+
+        // Pre-create all required directories once on main thread so workers have zero dir contention.
+        for dir in &dirs_to_create {
+            dir_cache.ensure_dir(dir)?;
+        }
+
+        let gpu_policy = crate::engine::gpu::get_active_gpu_policy();
+        let gpu_report = crate::engine::gpu::cached_gpu_capabilities();
+        let exec_plan = crate::engine::gpu::plan_extraction_execution(
+            ArchiveFormatKind::Zip,
+            archive_bytes,
+            raw_paths.len(),
+            &gpu_policy,
+            gpu_report,
+        );
+
+        let processed_atomic = AtomicU64::new(0);
+        let extracted_atomic = AtomicUsize::new(dir_entries_count);
+        let can_parallel =
+            file_tasks.len() >= 16 && exec_plan.worker_threads > 1 && !has_duplicate_paths;
+
+        let extract_one = |archive: &mut ZipArchive<SharedPathReader>,
+                           task: &PlannedZipFile,
+                           buf: &mut [u8]|
+         -> Result<(), ArchiveError> {
+            ctx.check_point()?;
+            guard.record_entry()?;
+
+            let mut entry = if let Some(pw) = &pw_secret {
+                archive
+                    .by_index_decrypt(task.index, pw.expose().as_bytes())
+                    .map_err(map_zip_err)?
+            } else {
+                archive.by_index(task.index).map_err(map_zip_err)?
             };
 
-            let mtime = zip_datetime_to_unix(entry.last_modified());
+            if entry.is_symlink() {
+                return Err(ArchiveError::SymlinkBlocked(entry.name().to_string()));
+            }
+            if entry.is_dir() {
+                fs::create_dir_all(&task.safe_target)?;
+                extracted_atomic.fetch_add(1, Ordering::Relaxed);
+                return Ok(());
+            }
+
+            let final_target = if dest_is_fresh_empty && !has_duplicate_paths {
+                task.safe_target.clone()
+            } else {
+                let Some(resolved) = resolve_conflict_path(&task.safe_target, opts.conflict_policy)?
+                else {
+                    return Ok(());
+                };
+                resolved
+            };
+
+            let mtime = if opts.preserve_timestamps {
+                zip_datetime_to_unix(entry.last_modified())
+            } else {
+                None
+            };
             let expected_size = entry.size();
             let (fast_out, mut out_file) =
-                FastExtractFile::create(&final_target, expected_size, &mut dir_cache)?;
-            let (written, _) = stream_copy_guarded(
+                FastExtractFile::create_in_verified_dir(&final_target, expected_size)?;
+            let written = stream_copy_no_crc_atomic(
                 &mut entry,
-                Some(&mut out_file),
-                Some(&mut guard),
+                &mut out_file,
+                &guard,
                 ctx,
-                &mut processed,
+                &processed_atomic,
                 total_declared,
-                &rel_str,
+                &task.rel_str,
+                buf,
             )?;
-            out_file.flush()?;
-            fast_out.ensure_final_len(&out_file, written)?;
-            drop(out_file);
-            let committed = fast_out.commit()?;
-
+            let committed = fast_out.commit_with_mtime(out_file, written, mtime)?;
             apply_zone_identifier(&committed, zone_id.as_deref());
-            if opts.preserve_timestamps {
-                apply_mtime(&committed, mtime);
+            extracted_atomic.fetch_add(1, Ordering::Relaxed);
+            Ok(())
+        };
+
+        if can_parallel {
+            let workers = exec_plan.worker_threads.min(file_tasks.len()).max(1);
+            let chunk_size = file_tasks.len().div_ceil(workers);
+            let abort_flag = AtomicBool::new(false);
+            let first_err: parking_lot::Mutex<Option<ArchiveError>> = parking_lot::Mutex::new(None);
+
+            std::thread::scope(|scope| {
+                for chunk in file_tasks.chunks(chunk_size) {
+                    let mut local_archive = base_archive.clone();
+                    let abort_ref = &abort_flag;
+                    let err_ref = &first_err;
+                    scope.spawn(move || {
+                        let mut buf = vec![0u8; 256 * 1024];
+                        for task in chunk {
+                            if abort_ref.load(Ordering::Acquire) {
+                                break;
+                            }
+                            if let Err(err) = extract_one(&mut local_archive, task, &mut buf) {
+                                abort_ref.store(true, Ordering::Release);
+                                let mut slot = err_ref.lock();
+                                if slot.is_none() {
+                                    *slot = Some(err);
+                                }
+                                break;
+                            }
+                        }
+                    });
+                }
+            });
+
+            if let Some(err) = first_err.into_inner() {
+                return Err(err);
             }
-            extracted_count += 1;
+        } else {
+            let mut local_archive = base_archive;
+            let mut buf = vec![0u8; 256 * 1024];
+            for task in &file_tasks {
+                extract_one(&mut local_archive, task, &mut buf)?;
+            }
         }
 
         Ok(ExtractResult {
             output_dir: dest_root.to_string_lossy().into_owned(),
-            entries_extracted: extracted_count,
-            bytes_written: processed,
+            entries_extracted: extracted_atomic.load(Ordering::Relaxed),
+            bytes_written: processed_atomic.load(Ordering::Relaxed),
         })
     }
 
@@ -611,7 +752,7 @@ impl ArchiveFormat for ZipEngine {
         ctx: &JobContext,
         password: Option<&SecretString>,
     ) -> Result<TestResult, ArchiveError> {
-        let mv = MultiVolumeReader::open(archive_path)?;
+        let mv = ZipStreamReader::open(archive_path)?;
         let archive_bytes = mv.total_len();
         let mut archive = ZipArchive::new(BufReader::new(mv)).map_err(map_zip_err)?;
 
@@ -683,7 +824,7 @@ impl ArchiveFormat for ZipEngine {
         password: Option<&SecretString>,
     ) -> Result<EntryPreview, ArchiveError> {
         let target_clean = path_to_forward_slash(&sanitize_entry_path(entry_path)?);
-        let mv = MultiVolumeReader::open(archive_path)?;
+        let mv = ZipStreamReader::open(archive_path)?;
         let archive_bytes = mv.total_len();
         let mut archive = ZipArchive::new(BufReader::new(mv)).map_err(map_zip_err)?;
 
@@ -751,7 +892,7 @@ impl ArchiveFormat for ZipEngine {
         sources: &[String],
         _password: Option<&SecretString>,
     ) -> Result<(), ArchiveError> {
-        if is_split_volume_path(archive_path) {
+        if is_split_or_multidisk_zip(archive_path) {
             return Err(ArchiveError::UnsupportedFormat(
                 "Editing split multi-volume archives is not supported".into(),
             ));
@@ -817,7 +958,7 @@ impl ArchiveFormat for ZipEngine {
         new_path: &str,
         _password: Option<&SecretString>,
     ) -> Result<(), ArchiveError> {
-        if is_split_volume_path(archive_path) {
+        if is_split_or_multidisk_zip(archive_path) {
             return Err(ArchiveError::UnsupportedFormat(
                 "Editing split multi-volume archives is not supported".into(),
             ));
@@ -888,7 +1029,7 @@ impl ArchiveFormat for ZipEngine {
         entry_paths: &[String],
         _password: Option<&SecretString>,
     ) -> Result<(), ArchiveError> {
-        if is_split_volume_path(archive_path) {
+        if is_split_or_multidisk_zip(archive_path) {
             return Err(ArchiveError::UnsupportedFormat(
                 "Editing split multi-volume archives is not supported".into(),
             ));
@@ -934,6 +1075,7 @@ impl ArchiveFormat for ZipEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write;
     use crate::engine::ConflictPolicy;
     use crate::jobs::JobKind;
     use std::sync::Arc;
@@ -1322,6 +1464,186 @@ mod tests {
         assert_eq!(
             String::from_utf8_lossy(zr.comment()).as_ref(),
             "ArchivePeak Sprint 2 Comment"
+        );
+    }
+
+    #[test]
+    fn zip_parallel_extract_preserves_timestamps_conflicts_and_limits() {
+        let tmp = TempDir::new().unwrap();
+        let archive_path = tmp.path().join("many_files.zip");
+
+        {
+            let f = File::create(&archive_path).unwrap();
+            let mut zw = ZipWriter::new(f);
+            let dt = zip::DateTime::from_date_and_time(2024, 6, 15, 10, 30, 0).unwrap();
+            let opts = SimpleFileOptions::default()
+                .compression_method(ZipCompression::Deflated)
+                .last_modified_time(dt);
+            for d in 0..10 {
+                zw.add_directory(format!("rootpkg/dir_{d:02}/"), opts).unwrap();
+                for i in 0..30 {
+                    let idx = d * 30 + i;
+                    zw.start_file(format!("rootpkg/dir_{d:02}/item_{idx:03}.txt"), opts)
+                        .unwrap();
+                    zw.write_all(format!("payload-{idx}-ok").as_bytes()).unwrap();
+                }
+            }
+            zw.finish().unwrap();
+        }
+
+        // Parallel extract into fresh directory matching root folder (`rootpkg`) with eliminate_dup_root
+        let dest = tmp.path().join("rootpkg");
+        let res = ZipEngine
+            .extract(
+                &ExtractArchiveOptions {
+                    archive_path: archive_path.to_string_lossy().into_owned(),
+                    output_dir: dest.to_string_lossy().into_owned(),
+                    selected_entries: None,
+                    conflict_policy: ConflictPolicy::Overwrite,
+                    preserve_timestamps: true,
+                    limits: SecurityLimits::default(),
+                    password: None,
+                    smart_extract: false,
+                    eliminate_dup_root: true,
+                    preserve_zone_id: false,
+                },
+                &noop_ctx(JobKind::Extract),
+            )
+            .expect("parallel extract");
+        assert_eq!(res.entries_extracted, 310);
+
+        let sample = dest.join("dir_05/item_162.txt");
+        assert_eq!(fs::read_to_string(&sample).unwrap(), "payload-162-ok");
+        let modified = fs::metadata(&sample).unwrap().modified().unwrap();
+        let secs = modified
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        assert!(secs > 1_700_000_000, "Expected preserved 2024 mtime, got {secs}");
+
+        // Existing destination + ConflictPolicy::Rename keeps originals and creates renamed files
+        let res_rename = ZipEngine
+            .extract(
+                &ExtractArchiveOptions {
+                    archive_path: archive_path.to_string_lossy().into_owned(),
+                    output_dir: dest.to_string_lossy().into_owned(),
+                    selected_entries: Some(vec!["rootpkg/dir_05/item_162.txt".into()]),
+                    conflict_policy: ConflictPolicy::Rename,
+                    preserve_timestamps: true,
+                    limits: SecurityLimits::default(),
+                    password: None,
+                    smart_extract: false,
+                    eliminate_dup_root: true,
+                    preserve_zone_id: false,
+                },
+                &noop_ctx(JobKind::Extract),
+            )
+            .expect("rename conflict extract");
+        assert_eq!(res_rename.entries_extracted, 1);
+        assert!(dest.join("dir_05/item_162 (1).txt").exists());
+
+        // AtomicBombGuard max_entries enforcement blocks oversized archive
+        let res_bomb = ZipEngine.extract(
+            &ExtractArchiveOptions {
+                archive_path: archive_path.to_string_lossy().into_owned(),
+                output_dir: tmp.path().join("blocked").to_string_lossy().into_owned(),
+                selected_entries: None,
+                conflict_policy: ConflictPolicy::Overwrite,
+                preserve_timestamps: false,
+                limits: SecurityLimits {
+                    max_entries: 50,
+                    ..Default::default()
+                },
+                password: None,
+                smart_extract: false,
+                eliminate_dup_root: false,
+                preserve_zone_id: false,
+            },
+            &noop_ctx(JobKind::Extract),
+        );
+        assert!(matches!(res_bomb, Err(ArchiveError::ZipBombDetected(_))));
+    }
+
+    #[test]
+    fn lists_and_extracts_pkzip_z01_split_archive() {
+        let tmp = TempDir::new().unwrap();
+        let flat_zip = tmp.path().join("flat.zip");
+        {
+            let f = File::create(&flat_zip).unwrap();
+            let mut zw = ZipWriter::new(f);
+            let opts = SimpleFileOptions::default().compression_method(ZipCompression::Stored);
+            zw.start_file("alpha.txt", opts).unwrap();
+            zw.write_all(b"Alpha content across disk 0!").unwrap();
+            zw.start_file("beta.txt", opts).unwrap();
+            zw.write_all(b"Beta content across disk 1!").unwrap();
+            zw.finish().unwrap();
+        }
+        let raw = fs::read(&flat_zip).unwrap();
+        // Locate Central Directory via EOCD in flat.zip
+        let eocd_pos = raw.windows(4).rposition(|w| w == b"PK\x05\x06").unwrap();
+        let cd_offset = u32::from_le_bytes(raw[eocd_pos + 16..eocd_pos + 20].try_into().unwrap()) as usize;
+        // Split local data across disk 0 (.z01) and disk 1 (.zip), adjusting CEN offsets & EOCD
+        // Include PK\x07\x08 spanning signature at start of disk 0 (4 bytes).
+        let split_point = cd_offset / 2;
+        let mut z01 = Vec::from(&b"PK\x07\x08"[..]);
+        z01.extend_from_slice(&raw[..split_point]);
+        let mut zip_part = raw[split_point..].to_vec();
+
+        let disk0_len = z01.len();
+        let mut cd_cursor = cd_offset - split_point;
+        let new_eocd_pos = eocd_pos - split_point;
+        // Rewrite CEN entries to use disk-relative offsets & disk_start
+        while cd_cursor < new_eocd_pos {
+            assert_eq!(&zip_part[cd_cursor..cd_cursor + 4], b"PK\x01\x02");
+            let name_len = u16::from_le_bytes(zip_part[cd_cursor + 28..cd_cursor + 30].try_into().unwrap()) as usize;
+            let extra_len = u16::from_le_bytes(zip_part[cd_cursor + 30..cd_cursor + 32].try_into().unwrap()) as usize;
+            let cmt_len = u16::from_le_bytes(zip_part[cd_cursor + 32..cd_cursor + 34].try_into().unwrap()) as usize;
+            let orig_off = u32::from_le_bytes(zip_part[cd_cursor + 42..cd_cursor + 46].try_into().unwrap()) as usize;
+            let global_off = orig_off + 4; // shifted by 4-byte PK\x07\x08
+            let (disk, rel_off): (u16, u32) = if global_off < disk0_len {
+                (0, global_off as u32)
+            } else {
+                (1, (global_off - disk0_len) as u32)
+            };
+            zip_part[cd_cursor + 34..cd_cursor + 36].copy_from_slice(&disk.to_le_bytes());
+            zip_part[cd_cursor + 42..cd_cursor + 46].copy_from_slice(&rel_off.to_le_bytes());
+            cd_cursor += 46 + name_len + extra_len + cmt_len;
+        }
+        // Rewrite EOCD disk numbers + CD offset relative to disk 1
+        zip_part[new_eocd_pos + 4..new_eocd_pos + 6].copy_from_slice(&1u16.to_le_bytes());
+        zip_part[new_eocd_pos + 6..new_eocd_pos + 8].copy_from_slice(&1u16.to_le_bytes());
+        let cd_on_disk1 = (cd_offset - split_point) as u32;
+        zip_part[new_eocd_pos + 16..new_eocd_pos + 20].copy_from_slice(&cd_on_disk1.to_le_bytes());
+
+        let z01_path = tmp.path().join("splitpkg.z01");
+        let zip_path = tmp.path().join("splitpkg.zip");
+        fs::write(&z01_path, &z01).unwrap();
+        fs::write(&zip_path, &zip_part).unwrap();
+
+        let entries = ZipEngine
+            .list(&z01_path, &SecurityLimits::default(), None)
+            .expect("list from .z01");
+        assert_eq!(entries.len(), 2);
+
+        let out_dir = tmp.path().join("extracted");
+        ZipEngine
+            .extract(
+                &ExtractArchiveOptions {
+                    archive_path: zip_path.to_string_lossy().into_owned(),
+                    output_dir: out_dir.to_string_lossy().into_owned(),
+                    conflict_policy: ConflictPolicy::Overwrite,
+                    ..Default::default()
+                },
+                &noop_ctx(JobKind::Extract),
+            )
+            .expect("extract from .zip of split archive");
+        assert_eq!(
+            fs::read_to_string(out_dir.join("alpha.txt")).unwrap(),
+            "Alpha content across disk 0!"
+        );
+        assert_eq!(
+            fs::read_to_string(out_dir.join("beta.txt")).unwrap(),
+            "Beta content across disk 1!"
         );
     }
 }

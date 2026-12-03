@@ -3,4 +3,4 @@
 /**
  * Action derived from OS CLI arguments or Windows Explorer context menu launch.
  */
-export type StartupMode = "openBrowse" | "extractHere" | "extractSmart" | "extractTo" | "createArchive" | "hashFile";
+export type StartupMode = "openBrowse" | "extractHere" | "extractSmart" | "extractTo" | "createArchive" | "quickCompressZip" | "quickCompress7z" | "quickCompressRar" | "quickCompressTarZst" | "hashFile";

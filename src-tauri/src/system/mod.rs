@@ -10,8 +10,8 @@ use walkdir::WalkDir;
 use crate::error::ArchiveError;
 
 pub const ARCHIVE_EXTENSIONS: &[&str] = &[
-    "zip", "7z", "7zip", "rar", "r00", "r01", "tar", "tgz", "tbz2", "txz", "tzst", "gz", "bz2",
-    "xz", "zst", "lz4", "asar", "iso", "001",
+    "zip", "z01", "z02", "z03", "7z", "7zip", "rar", "r00", "r01", "r02", "tar", "tgz", "tbz2",
+    "txz", "tzst", "gz", "bz2", "xz", "zst", "lz4", "asar", "iso", "001", "002", "003",
 ];
 
 /// Action derived from OS CLI arguments or Windows Explorer context menu launch.
@@ -24,6 +24,10 @@ pub enum StartupMode {
     ExtractSmart,
     ExtractTo,
     CreateArchive,
+    QuickCompressZip,
+    QuickCompress7z,
+    QuickCompressRar,
+    QuickCompressTarZst,
     HashFile,
 }
 
@@ -99,11 +103,17 @@ pub fn is_archive_extension(path: &str) -> bool {
         .extension()
         .and_then(|e| e.to_str())
         .is_some_and(|ext| {
-            ARCHIVE_EXTENSIONS.contains(&ext)
-                || (ext.len() == 3
-                    && ext.as_bytes()[0] == b'r'
-                    && ext.as_bytes()[1].is_ascii_digit()
-                    && ext.as_bytes()[2].is_ascii_digit())
+            let eb = ext.as_bytes();
+            let is_rar_vol = eb.len() == 3
+                && eb[0] == b'r'
+                && eb[1].is_ascii_digit()
+                && eb[2].is_ascii_digit();
+            let is_zip_vol = (3..=4).contains(&eb.len())
+                && eb[0] == b'z'
+                && eb[1..].iter().all(|c| c.is_ascii_digit());
+            let is_num_vol =
+                (3..=4).contains(&eb.len()) && eb.iter().all(|c| c.is_ascii_digit());
+            ARCHIVE_EXTENSIONS.contains(&ext) || is_rar_vol || is_zip_vol || is_num_vol
         })
 }
 
@@ -144,6 +154,22 @@ pub fn parse_startup_args(raw_args: &[String]) -> Option<StartupAction> {
                 mode_override = Some(StartupMode::CreateArchive);
                 continue;
             }
+            "--compress-zip" => {
+                mode_override = Some(StartupMode::QuickCompressZip);
+                continue;
+            }
+            "--compress-7z" => {
+                mode_override = Some(StartupMode::QuickCompress7z);
+                continue;
+            }
+            "--compress-rar" => {
+                mode_override = Some(StartupMode::QuickCompressRar);
+                continue;
+            }
+            "--compress-tar-zst" => {
+                mode_override = Some(StartupMode::QuickCompressTarZst);
+                continue;
+            }
             "--hash" | "--checksum" => {
                 mode_override = Some(StartupMode::HashFile);
                 continue;
@@ -170,22 +196,46 @@ pub fn parse_startup_args(raw_args: &[String]) -> Option<StartupAction> {
     Some(StartupAction { mode, paths })
 }
 
+fn is_compact_mode(mode: StartupMode) -> bool {
+    matches!(
+        mode,
+        StartupMode::OpenBrowse
+            | StartupMode::QuickCompressZip
+            | StartupMode::QuickCompress7z
+            | StartupMode::QuickCompressRar
+            | StartupMode::QuickCompressTarZst
+    )
+}
+
+pub fn is_compact_cli_launch() -> bool {
+    let cli_args: Vec<String> = std::env::args().skip(1).collect();
+    parse_startup_args(&cli_args).is_some_and(|action| is_compact_mode(action.mode))
+}
+
 fn apply_window_mode_for_action(app: &AppHandle, action: &StartupAction) {
-    if matches!(action.mode, StartupMode::OpenBrowse) {
-        if let Some(window) = app.get_webview_window("main") {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    match action.mode {
+        StartupMode::OpenBrowse => {
             let _ = window.set_min_size(Some(tauri::LogicalSize::new(620.0, 440.0)));
             let _ = window.set_size(tauri::LogicalSize::new(780.0, 560.0));
             let _ = window.center();
         }
+        StartupMode::QuickCompressZip
+        | StartupMode::QuickCompress7z
+        | StartupMode::QuickCompressRar
+        | StartupMode::QuickCompressTarZst => {
+            let _ = window.set_min_size(Some(tauri::LogicalSize::new(500.0, 290.0)));
+            let _ = window.set_size(tauri::LogicalSize::new(620.0, 340.0));
+            let _ = window.center();
+        }
+        _ => {}
     }
 }
 
 /// Focuses the existing main window when a second instance is launched and forwards any file arguments.
 pub fn handle_second_instance(app: &AppHandle, args: Vec<String>, _cwd: String) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.set_focus();
-    }
     if let Some(action) = parse_startup_args(&args) {
         apply_window_mode_for_action(app, &action);
         if let Some(state) = app.try_state::<StartupActionState>() {
@@ -194,10 +244,15 @@ pub fn handle_second_instance(app: &AppHandle, args: Vec<String>, _cwd: String) 
         }
         let _ = app.emit("archivepeak://startup-action", action);
     }
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
 }
 
-/// Ensures frameless main window retains snap/maximize capabilities on desktop platforms
-/// and captures initial CLI launch arguments.
+/// Ensures frameless main window retains snap/maximize capabilities on desktop platforms,
+/// captures initial CLI launch arguments before showing, and arms a safety fallback show timer.
 pub fn configure_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.set_resizable(true);
@@ -213,6 +268,71 @@ pub fn configure_main_window(app: &AppHandle) {
             *guard = Some(action);
         }
     }
+
+    let app_clone = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(1200));
+        if let Some(window) = app_clone.get_webview_window("main") {
+            if !window.is_visible().unwrap_or(true) {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }
+    });
+}
+
+pub fn parse_dwm_abgr_to_hex(abgr: u32) -> String {
+    let r = (abgr & 0xFF) as u8;
+    let g = ((abgr >> 8) & 0xFF) as u8;
+    let b = ((abgr >> 16) & 0xFF) as u8;
+    format!("#{r:02X}{g:02X}{b:02X}")
+}
+
+pub fn parse_dwm_argb_to_hex(argb: u32) -> String {
+    let r = ((argb >> 16) & 0xFF) as u8;
+    let g = ((argb >> 8) & 0xFF) as u8;
+    let b = (argb & 0xFF) as u8;
+    format!("#{r:02X}{g:02X}{b:02X}")
+}
+
+pub fn parse_reg_dword_hex(output: &str, value_name: &str) -> Option<u32> {
+    for line in output.lines() {
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        if parts.len() >= 3 && parts[0].eq_ignore_ascii_case(value_name) {
+            if let Some(raw) = parts.last() {
+                let hex = raw.trim_start_matches("0x").trim_start_matches("0X");
+                if let Ok(val) = u32::from_str_radix(hex, 16) {
+                    return Some(val);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Reads the user's current Windows DWM accent color as a `#RRGGBB` string.
+pub fn get_windows_accent_color() -> String {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        if let Ok(output) = std::process::Command::new("reg.exe")
+            .args(["query", r"HKCU\Software\Microsoft\Windows\DWM"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+        {
+            if output.status.success() {
+                let text = String::from_utf8_lossy(&output.stdout);
+                if let Some(abgr) = parse_reg_dword_hex(&text, "AccentColor") {
+                    return parse_dwm_abgr_to_hex(abgr);
+                }
+                if let Some(argb) = parse_reg_dword_hex(&text, "ColorizationColor") {
+                    return parse_dwm_argb_to_hex(argb);
+                }
+            }
+        }
+    }
+    "#0067C0".to_string()
 }
 
 /// Computes real filesystem sizes & folder/file labels for CreateView without blocking UI.
@@ -392,7 +512,6 @@ mod win_reg {
     const DIR_MENU_KEY: &str = r"HKCU\Software\Classes\Directory\shell\ArchivePeak";
     const DIR_COMPRESS_LEGACY_KEY: &str = r"HKCU\Software\Classes\Directory\shell\ArchivePeak.Compress";
     const PROGID_KEY: &str = r"HKCU\Software\Classes\ArchivePeak.Archive";
-    const COM_CLSID_GUID: &str = "{7A9A14D9-7E31-4B52-9C01-A2C8E4B70101}";
     const COM_CLSID_KEY: &str = r"HKCU\Software\Classes\CLSID\{7A9A14D9-7E31-4B52-9C01-A2C8E4B70101}";
 
     fn find_shell_ext_dll() -> Option<std::path::PathBuf> {
@@ -484,11 +603,15 @@ mod win_reg {
                 run_reg_checked(&["add", COM_CLSID_KEY, "/ve", "/d", "ArchivePeak Shell Command", "/f"])?;
                 run_reg_checked(&["add", &inproc, "/ve", "/d", &dll_path.to_string_lossy(), "/f"])?;
                 run_reg_checked(&["add", &inproc, "/v", "ThreadingModel", "/d", "Apartment", "/f"])?;
-                run_reg_checked(&["add", FILE_MENU_KEY, "/v", "ExplorerCommandHandler", "/d", COM_CLSID_GUID, "/f"])?;
-                run_reg_checked(&["add", DIR_MENU_KEY, "/v", "ExplorerCommandHandler", "/d", COM_CLSID_GUID, "/f"])?;
             }
+            // Classic HKCU SubCommands collide with ExplorerCommandHandler on the same key in Explorer;
+            // keep SubCommands clean while retaining COM_CLSID_KEY registration above.
+            let _ = run_reg_status(&["delete", FILE_MENU_KEY, "/v", "ExplorerCommandHandler", "/f"]);
+            let _ = run_reg_status(&["delete", DIR_MENU_KEY, "/v", "ExplorerCommandHandler", "/f"]);
+            let _ = run_reg_status(&["delete", &format!(r"{FILE_MENU_KEY}\shell\05Hash"), "/f"]);
+            let _ = run_reg_status(&["delete", &format!(r"{DIR_MENU_KEY}\shell\02Hash"), "/f"]);
 
-            // [OPTIMASI-NANAZIP] Cascaded "ArchivePeak" submenu on files & folders mirroring NanaZip
+            // [OPTIMASI-NANAZIP] Cascaded "ArchivePeak" submenu on files & folders
             run_reg_checked(&["add", FILE_MENU_KEY, "/v", "MUIVerb", "/d", "ArchivePeak", "/f"])?;
             run_reg_checked(&["add", FILE_MENU_KEY, "/v", "Icon", "/d", &icon_val, "/f"])?;
             run_reg_checked(&["add", FILE_MENU_KEY, "/v", "SubCommands", "/d", "", "/f"])?;
@@ -496,13 +619,21 @@ mod win_reg {
             add_submenu_verb(FILE_MENU_KEY, "02ExtractSmart", "Extract Here (Smart)", &icon_val, &format!("{exe} --extract-smart \"%1\""))?;
             add_submenu_verb(FILE_MENU_KEY, "03ExtractTo", "Extract files...", &icon_val, &format!("{exe} --extract \"%1\""))?;
             add_submenu_verb(FILE_MENU_KEY, "04Compress", "Add to archive...", &icon_val, &format!("{exe} --create \"%1\""))?;
-            add_submenu_verb(FILE_MENU_KEY, "05Hash", "CRC SHA / Hash", &icon_val, &format!("{exe} --hash \"%1\""))?;
+            add_submenu_verb(FILE_MENU_KEY, "05CompressZip", "Compress to .zip", &icon_val, &format!("{exe} --compress-zip \"%1\""))?;
+            add_submenu_verb(FILE_MENU_KEY, "06Compress7z", "Compress to .7z", &icon_val, &format!("{exe} --compress-7z \"%1\""))?;
+            add_submenu_verb(FILE_MENU_KEY, "07CompressRar", "Compress to .rar", &icon_val, &format!("{exe} --compress-rar \"%1\""))?;
+            add_submenu_verb(FILE_MENU_KEY, "08CompressTarZst", "Compress to .tar.zst", &icon_val, &format!("{exe} --compress-tar-zst \"%1\""))?;
+            add_submenu_verb(FILE_MENU_KEY, "09Hash", "CRC SHA / Hash", &icon_val, &format!("{exe} --hash \"%1\""))?;
 
             run_reg_checked(&["add", DIR_MENU_KEY, "/v", "MUIVerb", "/d", "ArchivePeak", "/f"])?;
             run_reg_checked(&["add", DIR_MENU_KEY, "/v", "Icon", "/d", &icon_val, "/f"])?;
             run_reg_checked(&["add", DIR_MENU_KEY, "/v", "SubCommands", "/d", "", "/f"])?;
             add_submenu_verb(DIR_MENU_KEY, "01Compress", "Add to archive...", &icon_val, &format!("{exe} --create \"%1\""))?;
-            add_submenu_verb(DIR_MENU_KEY, "02Hash", "CRC SHA / Hash folder", &icon_val, &format!("{exe} --hash \"%1\""))?;
+            add_submenu_verb(DIR_MENU_KEY, "02CompressZip", "Compress to .zip", &icon_val, &format!("{exe} --compress-zip \"%1\""))?;
+            add_submenu_verb(DIR_MENU_KEY, "03Compress7z", "Compress to .7z", &icon_val, &format!("{exe} --compress-7z \"%1\""))?;
+            add_submenu_verb(DIR_MENU_KEY, "04CompressRar", "Compress to .rar", &icon_val, &format!("{exe} --compress-rar \"%1\""))?;
+            add_submenu_verb(DIR_MENU_KEY, "05CompressTarZst", "Compress to .tar.zst", &icon_val, &format!("{exe} --compress-tar-zst \"%1\""))?;
+            add_submenu_verb(DIR_MENU_KEY, "06Hash", "CRC SHA / Hash folder", &icon_val, &format!("{exe} --hash \"%1\""))?;
         } else {
             let _ = run_reg_status(&["delete", FILE_MENU_KEY, "/f"]);
             let _ = run_reg_status(&["delete", DIR_MENU_KEY, "/f"]);
@@ -615,5 +746,39 @@ mod tests {
     fn ignores_empty_or_flag_only_args() {
         let args = vec!["--inspect".to_string(), "".to_string()];
         assert!(parse_startup_args(&args).is_none());
+    }
+
+    #[test]
+    fn parses_dwm_abgr_accent_color_to_hex() {
+        assert_eq!(parse_dwm_abgr_to_hex(0xff997554), "#547599");
+        assert_eq!(parse_dwm_argb_to_hex(0x00547599), "#547599");
+        let reg_out = "\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\DWM\r\n    AccentColor    REG_DWORD    0xff997554\r\n";
+        assert_eq!(parse_reg_dword_hex(reg_out, "AccentColor"), Some(0xff997554));
+    }
+
+    #[test]
+    fn parses_quick_compress_cli_flags() {
+        let zip_action = parse_startup_args(&["--compress-zip".into(), "C:\\Work\\Proj".into()]).unwrap();
+        assert_eq!(zip_action.mode, StartupMode::QuickCompressZip);
+        assert_eq!(zip_action.paths, vec!["C:\\Work\\Proj"]);
+
+        let sevenz_action = parse_startup_args(&["--compress-7z".into(), "C:\\Work\\Proj".into()]).unwrap();
+        assert_eq!(sevenz_action.mode, StartupMode::QuickCompress7z);
+
+        let rar_action = parse_startup_args(&["--compress-rar".into(), "C:\\Work\\Proj".into()]).unwrap();
+        assert_eq!(rar_action.mode, StartupMode::QuickCompressRar);
+
+        let tzst_action = parse_startup_args(&["--compress-tar-zst".into(), "C:\\Work\\Proj".into()]).unwrap();
+        assert_eq!(tzst_action.mode, StartupMode::QuickCompressTarZst);
+    }
+
+    #[test]
+    fn recognizes_split_part_archive_extensions() {
+        assert!(is_archive_extension("D:\\dl\\pack.z01"));
+        assert!(is_archive_extension("D:\\dl\\pack.z12"));
+        assert!(is_archive_extension("D:\\dl\\pack.002"));
+        assert!(is_archive_extension("D:\\dl\\pack.0010"));
+        assert!(is_archive_extension("D:\\dl\\pack.r05"));
+        assert!(!is_archive_extension("D:\\dl\\notes.txt"));
     }
 }

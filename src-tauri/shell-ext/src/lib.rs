@@ -17,7 +17,7 @@ use windows::Win32::System::Threading::{
     CreateProcessW, CREATE_UNICODE_ENVIRONMENT, PROCESS_INFORMATION, STARTUPINFOW,
 };
 use windows::Win32::UI::Shell::{
-    ECF_DEFAULT, ECF_HASSUBCOMMANDS, ECS_ENABLED, IEnumExplorerCommand,
+    ECF_DEFAULT, ECF_HASSUBCOMMANDS, ECS_ENABLED, ECS_HIDDEN, IEnumExplorerCommand,
     IEnumExplorerCommand_Impl, IExplorerCommand, IExplorerCommand_Impl, IShellItemArray,
     SIGDN_FILESYSPATH,
 };
@@ -37,6 +37,10 @@ enum CommandKind {
     ExtractSmart,
     ExtractTo,
     Compress,
+    CompressZip,
+    Compress7z,
+    CompressRar,
+    CompressTarZst,
     HashFile,
 }
 
@@ -48,6 +52,10 @@ impl CommandKind {
             Self::ExtractSmart => "Extract Here (Smart)",
             Self::ExtractTo => "Extract files...",
             Self::Compress => "Add to archive...",
+            Self::CompressZip => "Compress to .zip",
+            Self::Compress7z => "Compress to .7z",
+            Self::CompressRar => "Compress to .rar",
+            Self::CompressTarZst => "Compress to .tar.zst",
             Self::HashFile => "CRC SHA / Hash",
         }
     }
@@ -58,6 +66,10 @@ impl CommandKind {
             Self::ExtractSmart => Some("--extract-smart"),
             Self::ExtractTo => Some("--extract"),
             Self::Compress => Some("--create"),
+            Self::CompressZip => Some("--compress-zip"),
+            Self::Compress7z => Some("--compress-7z"),
+            Self::CompressRar => Some("--compress-rar"),
+            Self::CompressTarZst => Some("--compress-tar-zst"),
             Self::HashFile => Some("--hash"),
         }
     }
@@ -71,9 +83,90 @@ impl CommandKind {
             Self::ExtractTo => 4,
             Self::Compress => 5,
             Self::HashFile => 6,
+            Self::CompressZip => 7,
+            Self::Compress7z => 8,
+            Self::CompressRar => 9,
+            Self::CompressTarZst => 10,
         };
         GUID::from_u128(base + offset)
     }
+
+    fn quick_ext(self) -> Option<&'static str> {
+        match self {
+            Self::CompressZip => Some("zip"),
+            Self::Compress7z => Some("7z"),
+            Self::CompressRar => Some("rar"),
+            Self::CompressTarZst => Some("tar.zst"),
+            _ => None,
+        }
+    }
+}
+
+fn first_selected_path(psiitemarray: Ref<'_, IShellItemArray>) -> Option<(u32, String)> {
+    let items = psiitemarray.as_ref()?;
+    let count = unsafe { items.GetCount().ok()? };
+    if count == 0 {
+        return None;
+    }
+    let item = unsafe { items.GetItemAt(0).ok()? };
+    let name_pwstr = unsafe { item.GetDisplayName(SIGDN_FILESYSPATH).ok()? };
+    if name_pwstr.is_null() {
+        return None;
+    }
+    let s = unsafe { name_pwstr.to_string().unwrap_or_default() };
+    unsafe {
+        windows::Win32::System::Com::CoTaskMemFree(Some(name_pwstr.as_ptr().cast()));
+    }
+    if s.is_empty() {
+        None
+    } else {
+        Some((count, s))
+    }
+}
+
+fn is_archive_file_path(raw: &str) -> bool {
+    let p = std::path::Path::new(raw);
+    if p.is_dir() {
+        return false;
+    }
+    let lower = raw.to_ascii_lowercase();
+    for compound in [".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst"] {
+        if lower.ends_with(compound) {
+            return true;
+        }
+    }
+    let Some(ext) = p.extension().and_then(|e| e.to_str()) else {
+        return false;
+    };
+    let eb = ext.as_bytes();
+    if (eb.len() == 3 || eb.len() == 4) && eb.iter().all(|b| b.is_ascii_digit()) {
+        return true;
+    }
+    if eb.len() >= 3
+        && (eb[0] == b'r' || eb[0] == b'z')
+        && eb[1..].iter().all(|b| b.is_ascii_digit())
+    {
+        return true;
+    }
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "zip"
+            | "7z"
+            | "7zip"
+            | "rar"
+            | "tar"
+            | "tgz"
+            | "tbz2"
+            | "txz"
+            | "tzst"
+            | "gz"
+            | "bz2"
+            | "xz"
+            | "zst"
+            | "lz4"
+            | "asar"
+            | "iso"
+    )
 }
 
 unsafe fn alloc_cotask_pwstr(s: &str) -> windows_core::Result<PWSTR> {
@@ -118,7 +211,23 @@ impl Drop for ArchivePeakExplorerCommand {
 }
 
 impl IExplorerCommand_Impl for ArchivePeakExplorerCommand_Impl {
-    fn GetTitle(&self, _psiitemarray: Ref<'_, IShellItemArray>) -> windows_core::Result<PWSTR> {
+    fn GetTitle(&self, psiitemarray: Ref<'_, IShellItemArray>) -> windows_core::Result<PWSTR> {
+        if let Some(ext) = self.kind.quick_ext() {
+            if let Some((count, first_path)) = first_selected_path(psiitemarray) {
+                if count == 1 {
+                    let p = std::path::Path::new(&first_path);
+                    let base = if p.is_dir() {
+                        p.file_name().and_then(|n| n.to_str())
+                    } else {
+                        p.file_stem().and_then(|n| n.to_str())
+                    };
+                    if let Some(stem) = base.filter(|s| !s.is_empty()) {
+                        let dynamic_title = format!("Compress to \"{stem}.{ext}\"");
+                        return unsafe { alloc_cotask_pwstr(&dynamic_title) };
+                    }
+                }
+            }
+        }
         unsafe { alloc_cotask_pwstr(self.kind.title()) }
     }
 
@@ -138,9 +247,23 @@ impl IExplorerCommand_Impl for ArchivePeakExplorerCommand_Impl {
 
     fn GetState(
         &self,
-        _psiitemarray: Ref<'_, IShellItemArray>,
+        psiitemarray: Ref<'_, IShellItemArray>,
         _foktobeslow: BOOL,
     ) -> windows_core::Result<u32> {
+        if matches!(
+            self.kind,
+            CommandKind::OpenArchive | CommandKind::ExtractSmart | CommandKind::ExtractTo
+        ) {
+            let show = match first_selected_path(psiitemarray) {
+                Some((1, path)) => is_archive_file_path(&path),
+                _ => false,
+            };
+            return Ok(if show {
+                ECS_ENABLED.0 as u32
+            } else {
+                ECS_HIDDEN.0 as u32
+            });
+        }
         Ok(ECS_ENABLED.0 as u32)
     }
 
@@ -237,6 +360,10 @@ impl SubCommandEnum {
             CommandKind::ExtractSmart,
             CommandKind::ExtractTo,
             CommandKind::Compress,
+            CommandKind::CompressZip,
+            CommandKind::Compress7z,
+            CommandKind::CompressRar,
+            CommandKind::CompressTarZst,
             CommandKind::HashFile,
         ];
         let commands = kinds

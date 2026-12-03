@@ -51,12 +51,13 @@ const THEMES: Array<{ id: ThemeMode; labelId: string; labelEn: string }> = [
   { id: 'system', labelId: 'Sistem', labelEn: 'System' },
 ];
 
-const ACCENTS: Array<{ id: AccentPreset; label: string }> = [
-  { id: 'blue', label: 'Blue' },
-  { id: 'emerald', label: 'Emerald' },
-  { id: 'violet', label: 'Violet' },
-  { id: 'amber', label: 'Amber' },
-  { id: 'rose', label: 'Rose' },
+const ACCENTS: Array<{ id: AccentPreset; labelId: string; labelEn: string }> = [
+  { id: 'windows', labelId: 'Otomatis (Windows)', labelEn: 'Automatic (Windows)' },
+  { id: 'blue', labelId: 'Blue', labelEn: 'Blue' },
+  { id: 'emerald', labelId: 'Emerald', labelEn: 'Emerald' },
+  { id: 'violet', labelId: 'Violet', labelEn: 'Violet' },
+  { id: 'amber', labelId: 'Amber', labelEn: 'Amber' },
+  { id: 'rose', labelId: 'Rose', labelEn: 'Rose' },
 ];
 
 const DENSITIES: Array<{ id: DensityMode; labelId: string; labelEn: string }> = [
@@ -330,7 +331,7 @@ export function SettingsView() {
                       onKeyDown={(e) => handleChipKeyDown(e, () => setAccent(item.id))}
                       onKeyUp={(e) => handleChipKeyUp(e, () => setAccent(item.id))}
                     >
-                      <Text>{item.label}</Text>
+                      <Text>{locale === 'en' ? item.labelEn : item.labelId}</Text>
                     </Box>
                   ))}
                 </Stack>
@@ -513,6 +514,12 @@ export function SettingsView() {
                   data-testid="settings-gpu-status"
                 />
               ) : null}
+
+              <Text variant="caption" color="muted">
+                {locale === 'en'
+                  ? 'Note: Archives with thousands of small files (<64 KiB avg) or solid containers (7z/RAR) are NTFS/disk I/O-bound and automatically route to Multi-Core Parallel CPU extraction to avoid PCIe overhead. GPU OpenCL pre-screening & nvCOMP accelerate large compressible streams (>= 4 MiB).'
+                  : 'Catatan: Arsip berisi ribuan file kecil (rata-rata <64 KiB) atau kontainer solid (7z/RAR) terbatas oleh I/O NTFS/disk sehingga otomatis diarahkan ke ekstraksi Paralel CPU Multi-Core agar bebas overhead PCIe. OpenCL GPU & nvCOMP aktif untuk aliran data besar (>= 4 MiB).'}
+              </Text>
 
               <Grid columns={2} gap="12px">
                 <Select<ProcessingEngineMode>

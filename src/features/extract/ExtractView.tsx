@@ -37,10 +37,10 @@ import { useAppStore } from '@/stores/useAppStore';
 import { useJobStore } from '@/stores/useJobStore';
 import { isTauriRuntime } from '@/utils/env';
 import {
+  ARCHIVE_PICKER_EXTENSIONS,
   formatBytes,
   formatEta,
   formatSpeed,
-  isExecutableEntryName,
   proposeExtractFolder,
   splitPathDirAndName,
 } from '@/utils/format';
@@ -171,7 +171,7 @@ export function ExtractView({
       filters: [
         {
           name: 'Archives',
-          extensions: ['zip', '7z', 'rar', 'r00', 'r01', 'tar', 'gz', 'tgz', 'bz2', 'tbz2', 'xz', 'txz', 'zst', 'tzst', 'lz4', 'asar', 'iso', '001'],
+          extensions: ARCHIVE_PICKER_EXTENSIONS,
         },
       ],
     });
@@ -390,15 +390,6 @@ export function ExtractView({
                 }}
               />
             </Box>
-
-            {entriesPreview.some((e) => !e.isDir && isExecutableEntryName(e.path)) ? (
-              <Banner
-                tone="warning"
-                title={t.extract.executableWarningTitle}
-                description={t.extract.executableWarningDesc}
-                data-testid="extract-executable-warning"
-              />
-            ) : null}
 
             <Stack gap="8px">
               <Text variant="caption" tone="muted">

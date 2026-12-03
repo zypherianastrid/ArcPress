@@ -1,6 +1,6 @@
 [package]
 name = "archivepeak_shell"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 description = "ArchivePeak Windows 11 IExplorerCommand COM Shell Extension"
 

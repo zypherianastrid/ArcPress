@@ -27,14 +27,21 @@
     align-items: center;
     gap: 10px;
     padding: 4px 0;
-    flex: none;
+    flex: 0 1 auto;
     min-width: 0;
+    overflow: hidden;
   }
 
   .ap-window[data-mini='true'] .ap-titlebar {
     height: auto;
     min-height: 48px;
     padding: 8px 16px;
+  }
+
+  .ap-window[data-mini='true'] .ap-titlebar-command {
+    width: auto;
+    min-width: 150px;
+    max-width: min(230px, 34vw);
   }
 
   .ap-titlebar-right {

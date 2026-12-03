@@ -161,7 +161,9 @@
   /* SegmentedControl - matches Main.dc.html .seg */
   .ap-segmented {
     display: inline-flex;
+    flex-wrap: wrap;
     align-items: center;
+    max-width: 100%;
     background-color: var(--bg-sunken);
     border: 1px solid var(--border-default);
     border-radius: var(--radius-md);
@@ -170,8 +172,9 @@
   }
 
   .ap-segmented-item {
-    padding: 5px 12px;
+    padding: 5px 9px;
     border-radius: var(--radius-sm);
+    white-space: nowrap;
     color: var(--text-muted);
     cursor: pointer;
     transition: background-color var(--duration-fast) var(--ease-standard),

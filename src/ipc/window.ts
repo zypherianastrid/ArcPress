@@ -10,7 +10,7 @@ function isTauriRuntime(): boolean {
 export async function fetchAppMeta(): Promise<AppRuntimeMeta> {
   if (!isTauriRuntime()) {
     return {
-      version: '1.0.0',
+      version: '1.1.0',
       platform: 'windows',
       arch: 'x86_64',
       threads: typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 8,
@@ -29,6 +29,19 @@ export async function toggleMaximizeAppWindow(): Promise<boolean> {
   const win = getCurrentWindow();
   await win.toggleMaximize();
   return win.isMaximized();
+}
+
+export async function showMainWindow(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  try {
+    await invoke<void>('show_main_window');
+  } catch {
+    try {
+      await getCurrentWindow().show();
+    } catch {
+      // Ignore if window already shown or unavailable
+    }
+  }
 }
 
 export async function closeAppWindow(): Promise<void> {

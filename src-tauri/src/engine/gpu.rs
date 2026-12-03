@@ -951,6 +951,80 @@ pub fn schedule_hybrid_workload(
     }
 }
 
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "../../src/ipc/bindings/")]
+pub struct ExtractionExecutionPlan {
+    pub decision: HybridWorkloadDecision,
+    pub worker_threads: usize,
+    pub small_file_tree_io_bound: bool,
+}
+
+static CACHED_GPU_REPORT: OnceLock<GpuCapabilitiesReport> = OnceLock::new();
+
+pub fn cached_gpu_capabilities() -> &'static GpuCapabilitiesReport {
+    CACHED_GPU_REPORT.get_or_init(probe_gpu_capabilities)
+}
+
+/// Resolves real worker concurrency and GPU/CPU routing for extraction based on archive topology
+/// (thousands of tiny files vs large streams) and the active `GpuAccelerationPolicy`.
+pub fn plan_extraction_execution(
+    format: ArchiveFormatKind,
+    archive_bytes: u64,
+    entry_count: usize,
+    policy: &GpuAccelerationPolicy,
+    report: &GpuCapabilitiesReport,
+) -> ExtractionExecutionPlan {
+    let logical_cpus = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4)
+        .max(1);
+    let cpu_workers = crate::engine::perf::resolve_worker_threads(0);
+    let avg_entry_bytes = if entry_count > 0 {
+        archive_bytes / (entry_count as u64)
+    } else {
+        archive_bytes
+    };
+    let small_file_tree_io_bound = entry_count >= 128 && avg_entry_bytes < 64 * 1024;
+
+    let mut decision = schedule_hybrid_workload(
+        format,
+        archive_bytes,
+        policy.mode,
+        policy.backend,
+        policy.max_vram_percent,
+        policy.allow_cpu_fallback,
+        report,
+    );
+
+    if policy.mode == ProcessingEngineMode::CpuOnly {
+        return ExtractionExecutionPlan {
+            decision,
+            worker_threads: cpu_workers,
+            small_file_tree_io_bound,
+        };
+    }
+
+    // Small-file trees (e.g. source repos with tens of thousands of ~4 KiB files) spend ~95% of time
+    // in NTFS metadata & real-time AV scanning rather than Deflate math. Match logical core count
+    // without over-subscribing NTFS directory locks.
+    let worker_threads = if small_file_tree_io_bound {
+        decision.use_gpu_codec = false;
+        decision.use_gpu_prescreen = false;
+        decision.selected_backend = GpuBackendKind::CpuFallback;
+        decision.reason = "Small-file tree detected (avg <64 KiB/file): NTFS & AV I/O-bound, using parallel multi-core CPU extraction (GPU PCIe offload skipped)".into();
+        logical_cpus.clamp(cpu_workers, 12)
+    } else {
+        cpu_workers
+    };
+
+    ExtractionExecutionPlan {
+        decision,
+        worker_threads,
+        small_file_tree_io_bound,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -994,5 +1068,39 @@ mod tests {
         assert!(res.verified, "Expected verified histogram sum: {res:?}");
         assert!(res.entropy_bits_per_byte > 7.0);
         println!("GPU Compute Benchmark Result: {res:?}");
+    }
+
+    #[test]
+    fn extraction_strategy_handles_small_file_trees_and_policy_modes() {
+        let rep = probe_gpu_capabilities();
+        let cpu_policy = GpuAccelerationPolicy {
+            mode: ProcessingEngineMode::CpuOnly,
+            ..Default::default()
+        };
+        let hybrid_policy = GpuAccelerationPolicy {
+            mode: ProcessingEngineMode::Hybrid,
+            ..Default::default()
+        };
+
+        let cpu_plan = plan_extraction_execution(
+            ArchiveFormatKind::Zip,
+            93 * 1024 * 1024,
+            56_645,
+            &cpu_policy,
+            &rep,
+        );
+        assert_eq!(cpu_plan.decision.selected_backend, GpuBackendKind::CpuFallback);
+        assert!(cpu_plan.worker_threads >= 1);
+
+        let hybrid_small_tree = plan_extraction_execution(
+            ArchiveFormatKind::Zip,
+            93 * 1024 * 1024,
+            56_645,
+            &hybrid_policy,
+            &rep,
+        );
+        assert!(!hybrid_small_tree.decision.use_gpu_codec);
+        assert!(hybrid_small_tree.small_file_tree_io_bound);
+        assert!(hybrid_small_tree.worker_threads >= cpu_plan.worker_threads);
     }
 }

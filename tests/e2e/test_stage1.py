@@ -77,10 +77,10 @@ def run_stage1_checks() -> None:
                     };
                 }"""
             )
-            assert tokens["bgApp"] == "#0e0f12", f"Unexpected --bg-app: {tokens['bgApp']}"
-            assert tokens["accent"] == "#7c9cff", f"Unexpected --accent: {tokens['accent']}"
-            assert tokens["durationFast"] == "110ms", f"Unexpected --duration-fast: {tokens['durationFast']}"
-            assert tokens["durationBase"] == "180ms", f"Unexpected --duration-base: {tokens['durationBase']}"
+            assert tokens["bgApp"] == "#f6f7f9", f"Unexpected default light --bg-app: {tokens['bgApp']}"
+            assert tokens["accent"] != "", "Default --accent must be set"
+            assert tokens["durationFast"] == "150ms", f"Unexpected --duration-fast: {tokens['durationFast']}"
+            assert tokens["durationBase"] == "220ms", f"Unexpected --duration-base: {tokens['durationBase']}"
             assert tokens["titlebarH"] == "40px", f"Unexpected --titlebar-height: {tokens['titlebarH']}"
             assert tokens["easeOut"] != "", "--ease-out token must be set"
 
@@ -140,6 +140,12 @@ def run_stage1_checks() -> None:
 
             # 5. Theme, density, reduced-motion, and language controls on shell preview (Settings tab)
             page.get_by_test_id("sidebar-nav-settings").click()
+            page.get_by_test_id("preview-theme-dark").click()
+            assert page.evaluate("document.documentElement.dataset.theme") == "dark"
+            dark_bg = page.evaluate(
+                "getComputedStyle(document.documentElement).getPropertyValue('--bg-app').trim().toLowerCase()"
+            )
+            assert dark_bg == "#0e0f12", f"Dark theme --bg-app mismatch: {dark_bg}"
             page.get_by_test_id("preview-theme-light").click()
             assert page.evaluate("document.documentElement.dataset.theme") == "light"
             light_bg = page.evaluate(

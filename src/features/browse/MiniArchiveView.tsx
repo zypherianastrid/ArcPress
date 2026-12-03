@@ -35,7 +35,6 @@ import {
   formatBytes,
   formatEta,
   formatSpeed,
-  isExecutableEntryName,
   proposeExtractFolder,
   splitPathDirAndName,
 } from '@/utils/format';
@@ -396,15 +395,6 @@ export function MiniArchiveView({ archivePath, onExpandToFull }: MiniArchiveView
           title={errorInfo.title}
           description={`${errorInfo.description} ${errorInfo.suggestion}`}
           onDismiss={() => setErrorInfo(null)}
-        />
-      ) : null}
-
-      {entries.some((e) => !e.isDir && isExecutableEntryName(e.path)) ? (
-        <Banner
-          tone="warning"
-          title={t.extract.executableWarningTitle}
-          description={t.extract.executableWarningDesc}
-          data-testid="mini-executable-warning"
         />
       ) : null}
 

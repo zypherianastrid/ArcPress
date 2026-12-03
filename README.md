@@ -15,7 +15,7 @@
 
 <p align="center">
   <a href="https://github.com/zypherianastrid/ArchivePeak/releases/latest">
-    <img src="https://img.shields.io/badge/Download-Windows%20x64%20Installer-7C9CFF?style=for-the-badge&logo=windows" alt="Download Windows x64 Setup" />
+    <img src="https://img.shields.io/badge/Release-v1.1.0%20Windows%20x64-0067C0?style=for-the-badge&logo=windows" alt="Download Windows x64 Setup v1.1.0" />
   </a>
   <img src="https://img.shields.io/badge/Tauri-v2-24C8D8?style=for-the-badge&logo=tauri" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Rust-Native%20Engine-DEA584?style=for-the-badge&logo=rust" alt="Rust Core" />
@@ -28,24 +28,28 @@
 
 **ArchivePeak** is a fast, native desktop archive manager designed for Windows x64. All archive I/O, compression, decompression, cryptography, checksums, and GPU acceleration run in a native Rust core while keeping the React UI responsive and decoupled via Tauri IPC.
 
-### Key Highlights
+### Key Highlights (v1.1.0)
 
-- **WinRAR-Style Quick Mini-Window**: Double-clicking `.zip`, `.rar`, `.7z`, `.7zip`, `.iso`, etc. opens a compact quick-browse & one-click extract window that defaults to extracting into a matching subfolder alongside the original archive.
-- **Full `.iso` & `.rar` Support**:
+- **Instant WinRAR-Style Mini-Window (Zero White Flash)**: Double-clicking `.zip`, `.rar`, `.7z`, `.7zip`, `.iso`, or split volumes opens a pre-sized compact quick-browse & one-click extract window with hidden-until-ready rendering (no white flash) and automatic same-folder extraction.
+- **Native `.rar` (RAR5) Creation Without WinRAR & Full `.iso` Support**:
+  - **Built-in RAR5 Writer & Reader**: Create `.rar` (RAR5 Store with CRC32 & Unix timestamps) out-of-the-box **without WinRAR (`Rar.exe`) installed** (automatically delegates to `Rar.exe` if present for compressed/encrypted `.rar`), plus full RAR4/RAR5 browsing, integrity testing, preview, and extraction.
   - **ISO 9660 + Joliet (UTF-16BE)**: Create, convert, merge, browse, preview, integrity-test, and extract `.iso` images natively in pure Rust.
-  - **RAR4 / RAR5 & Multi-Volume**: Browse, preview, integrity-test, and extract `.rar`, `.part1.rar`, `.part01.rar`, and legacy `.r00` volumes with DOS-to-Unix timestamp restoration (plus optional `Rar.exe` CLI delegation if WinRAR is installed).
+- **Complete Multi-Part & Modern 7z Support**:
+  - **7z ARM64 & Full Codec Coverage**: Powered by `sevenz-rust2` (`LZMA2`, `ARM64 0x0A BCJ`, `BCJ/BCJ2`, `PPMd`, `BZip2`, `Deflate`, `Zstd`, `LZ4`, `Brotli`, AES-256).
+  - **Split Volumes**: Open & extract seamlessly from any split part (`.001`–`.9999`, PKZIP `.z01`+`.zip`, `.partN.rar`, `.r00`+, byte-split `.rar.001`) plus magic-byte detection for extensionless `.001` parts.
+- **Direct Folder Right-Click Quick Compress**:
+  - Windows Explorer context menu for folders & files featuring one-click **Compress to `.zip`**, **`.7z`**, **`.rar`**, and **`.tar.zst`** in-place via a compact Quick Compress window, alongside `Add to archive...` and `CRC SHA / Hash`.
+- **Windows-Native Light Theme & Automatic DWM Accent**:
+  - Clean **Light Mode** default with live **Automatic Windows Accent** synchronization from DWM (`HKCU\Software\Microsoft\Windows\DWM`), Dark/System modes, and `prefers-reduced-motion` support.
 - **Multi-Engine High-Throughput Architecture**:
   - **`zlib-rs` SIMD** (`AVX2`, `SSE4.2`, `PCLMULQDQ` CRC32) for ZIP Deflate, GZIP, and TAR.GZ.
-  - **Parallel Pipelined ZIP** (`rayon` / `std::thread::scope` + lock-free work stealing + bounded `crossbeam_channel` backpressure + `raw_copy_file` merge) with **Smart Auto-Store** for pre-compressed media & high-entropy blobs.
-  - **Multi-threaded Zstandard (`zstdmt`)**, **LZ4**, **7z LZMA2**, **TAR.***, and **ASAR** inspection/extraction.
-  - **Windows Storage Optimizations**: `FILE_FLAG_SEQUENTIAL_SCAN`, `512 KiB – 2 MiB` pooled buffers, `DirCache`, NTFS direct creation + preallocation (`FastExtractFile`), and lock-free `JobContext` atomics.
+  - **Parallel Pipelined ZIP** (`std::thread::scope` + lock-free work stealing + bounded `crossbeam_channel` backpressure + `raw_copy_file` merge) with **Smart Auto-Store** for pre-compressed media & high-entropy blobs.
+  - **Windows Storage Optimizations**: `FILE_FLAG_SEQUENTIAL_SCAN`, pooled buffers, `DirCache`, NTFS preallocation (`FastExtractFile`), and lock-free `JobContext` atomics.
 - **Hybrid CPU + GPU Hardware Acceleration**:
-  - Runtime hardware probing for **NVIDIA CUDA Driver (`nvcuda.dll`)**, **OpenCL (`OpenCL.dll`)**, **Vulkan (`vulkan-1.dll`)**, **DXGI (`dxgi.dll`)**, and dynamic **NVIDIA nvCOMP (`nvcomp64*.dll`)** lookup.
-  - Live **OpenCL C99 GPU compute kernel** for parallel byte-histogram / Shannon entropy estimation and PCIe/VRAM benchmarking, paired with an **Adaptive CPU+GPU Scheduler**, configurable VRAM budget (`25%–90%`), and **Automatic CPU Fallback**.
+  - Runtime hardware probing for **NVIDIA CUDA Driver (`nvcuda.dll`)**, **OpenCL (`OpenCL.dll`)**, **Vulkan (`vulkan-1.dll`)**, **DXGI (`dxgi.dll`)**, and dynamic **NVIDIA nvCOMP (`nvcomp64*.dll`)**.
+  - Live **OpenCL C99 GPU compute kernel** for parallel byte-histogram & Shannon entropy estimation, paired with an **Adaptive CPU+GPU Scheduler** and **Automatic CPU Fallback**.
 - **Security-First Design**:
-  - Path traversal & Windows reserved-name sanitization (`sanitize_entry_path`, `resolve_safe_destination`), symlink extraction blocking, `BombGuard` ratio/size/entry limits, AES-256-GCM + Argon2id (`Zeroizing`), **Ed25519 `.apsig` signing**, Dual-Cipher Cascade Vault (`.apvault`), and NTFS **Mark-of-the-Web (`Zone.Identifier`)** propagation.
-- **Fluid Motion & Accessibility**:
-  - Smooth custom dropdowns (`ap-dropdown-in/out`), spring toggles, focus-trapped overlays, keyboard navigation (`Ctrl+K` command palette), Dark/Light themes, and `prefers-reduced-motion` support.
+  - Path traversal & Windows reserved-name sanitization (`sanitize_entry_path`, `resolve_safe_destination`), symlink blocking, `BombGuard` limits, AES-256-GCM + Argon2id (`Zeroizing`), **Ed25519 `.apsig` signing**, Dual-Cipher Cascade Vault (`.apvault`), and NTFS **Mark-of-the-Web (`Zone.Identifier`)** propagation.
 
 ---
 
@@ -53,36 +57,42 @@
 
 <table>
   <tr>
-    <td align="center"><strong>Create Archive &amp; Presets</strong></td>
-    <td align="center"><strong>Smart Extract &amp; Security Guards</strong></td>
+    <td align="center"><strong>Create Archive (Light Mode &amp; Native RAR5)</strong></td>
+    <td align="center"><strong>Extract Archive &amp; Smart Extract</strong></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/01-create-archive.png" alt="Create Archive" width="100%"/></td>
     <td><img src="docs/screenshots/02-extract-archive.png" alt="Extract Archive" width="100%"/></td>
   </tr>
   <tr>
-    <td align="center"><strong>Dual-Pane Archive &amp; Local Browser</strong></td>
     <td align="center"><strong>WinRAR-Style Quick Mini-Window</strong></td>
+    <td align="center"><strong>Folder Context Menu Quick Compress</strong></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/08-mini-window.png" alt="Mini Window" width="100%"/></td>
+    <td><img src="docs/screenshots/09-quick-compress.png" alt="Quick Compress Window" width="100%"/></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Dual-Pane Archive &amp; Local Browser</strong></td>
+    <td align="center"><strong>Light Mode, Windows Accent &amp; Hybrid GPU Settings</strong></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/03-browse-dual-pane.png" alt="Dual Pane Browse" width="100%"/></td>
-    <td><img src="docs/screenshots/08-mini-window.png" alt="Mini Window" width="100%"/></td>
-  </tr>
-  <tr>
-    <td align="center"><strong>Engine Benchmark &amp; GPU Kernel Test</strong></td>
-    <td align="center"><strong>Hybrid CPU + GPU Settings</strong></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/04-tools-benchmark-gpu.png" alt="Benchmark & GPU Kernel" width="100%"/></td>
     <td><img src="docs/screenshots/06-settings-gpu-accel.png" alt="Settings GPU Acceleration" width="100%"/></td>
   </tr>
   <tr>
+    <td align="center"><strong>Engine Benchmark &amp; GPU Kernel Test</strong></td>
     <td align="center"><strong>Ed25519 Signing &amp; Cascade Vault</strong></td>
-    <td align="center"><strong>Real-Time Queue &amp; Transfers</strong></td>
   </tr>
   <tr>
+    <td><img src="docs/screenshots/04-tools-benchmark-gpu.png" alt="Benchmark & GPU Kernel" width="100%"/></td>
     <td><img src="docs/screenshots/05-tools-security.png" alt="Security Tools" width="100%"/></td>
-    <td><img src="docs/screenshots/07-queue-transfers.png" alt="Transfer Queue" width="100%"/></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><strong>Real-Time Queue &amp; Transfers</strong></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><img src="docs/screenshots/07-queue-transfers.png" alt="Transfer Queue" width="82%"/></td>
   </tr>
 </table>
 
@@ -92,12 +102,12 @@
 
 | Format | Browse &amp; Preview | Extract &amp; Test | Create | Convert / Edit | Notes |
 |---|:---:|:---:|:---:|:---:|---|
-| **`.zip`** | Yes | Yes | Yes | Yes | Parallel SIMD (`zlib-rs` / Zstd / Bzip2 / Store), AES-256, Smart Auto-Store |
-| **`.7z` / `.7zip`** | Yes | Yes | Yes | Convert | LZMA2, solid archives, AES-256 + encrypted headers, `.001` split volumes |
+| **`.zip` / `.z01`** | Yes | Yes | Yes | Yes | Parallel SIMD (`zlib-rs` / Zstd / Bzip2 / Store), AES-256, Smart Auto-Store, PKZIP `.z01`+`.zip` split |
+| **`.7z` / `.7zip`** | Yes | Yes | Yes | Convert | `sevenz-rust2` LZMA2, ARM64 `0x0A`/BCJ/PPMd/Brotli, AES-256 + encrypted headers, `.001` split volumes |
+| **`.rar` / `.r00` / `.partN.rar`** | Yes | Yes | **Native RAR5** | — | **Built-in RAR5 creation without WinRAR** (optional `Rar.exe` for compressed/encrypted `.rar`), RAR4/5 &amp; `.rar.001` split |
 | **`.iso`** | Yes | Yes | Yes | Convert target | Pure-Rust ISO 9660 + Joliet (UTF-16BE) reader &amp; writer |
-| **`.rar` / `.r00` / `.partN.rar`** | Yes | Yes | Optional CLI | — | Built-in RAR4/RAR5 extraction &amp; multi-volume; creation delegates to WinRAR `Rar.exe` if installed |
-| **`.tar`, `.tar.gz`, `.tar.bz2`, `.tar.xz`, `.tar.zst`** | Yes | Yes | Yes | Yes | Multi-threaded `zstdmt` + `zlib-rs` SIMD |
-| **`.gz`, `.bz2`, `.xz`, `.zst`, `.lz4`** | Yes | Yes | Yes | — | Single-stream codecs + `.001` split support |
+| **`.tar`, `.tar.gz`, `.tar.bz2`, `.tar.xz`, `.tar.zst`** | Yes | Yes | Yes | Yes | Multi-thread `zstdmt` + `zlib-rs` SIMD |
+| **`.gz`, `.bz2`, `.xz`, `.zst`, `.lz4`** | Yes | Yes | Yes | — | Single-stream codecs + `.001` split &amp; magic-byte inference |
 | **`.asar`** | Yes | Yes | — | — | Electron ASAR inspection, integrity check &amp; extraction |
 
 ---
@@ -119,9 +129,9 @@ Measured in offline Release mode (`opt-level = 3`, `lto = "fat"`, `codegen-units
 
 ## Installation (Windows 64-bit)
 
-Download the latest signed/packaged 64-bit NSIS installer from [**GitHub Releases (`v1.0.0`)**](https://github.com/zypherianastrid/ArchivePeak/releases/latest):
+Download the latest packaged 64-bit NSIS installer (with custom ArchivePeak branding & automatic Explorer context menu registration) from [**GitHub Releases (`v1.1.0`)**](https://github.com/zypherianastrid/ArchivePeak/releases/tag/v1.1.0):
 
-- **`ArchivePeak_1.0.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
+- **`ArchivePeak_1.1.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
 
 > Optional GPU Codec Note: CUDA Driver &amp; OpenCL hardware detection, GPU entropy pre-screening/benchmarking, and VRAM budgeting work out of the box when compatible GPU drivers are installed. Full GPU lossless LZ4/Zstd/Deflate stream compression activates automatically if NVIDIA's redistributable `nvcomp64*.dll` is placed beside `archivepeak.exe` or in `%CUDA_PATH%\bin`; otherwise ArchivePeak seamlessly runs its `zlib-rs` AVX2 SIMD + `zstdmt` CPU fallback.
 
@@ -140,14 +150,19 @@ Download the latest signed/packaged 64-bit NSIS installer from [**GitHub Release
 # 1. Install frontend dependencies
 npm install
 
-# 2. Run Rust backend tests (90 tests)
+# 2. Build Windows 11 Explorer shell extension DLL
+cd src-tauri\shell-ext
+cargo build --release
+cd ..\..
+
+# 3. Run Rust backend tests (102 tests)
 cd src-tauri
-cargo test --quiet
+cargo test --lib
 cd ..
 
-# 3. Typecheck & build frontend bundle
+# 4. Typecheck & build frontend bundle
 npm run build
 
-# 4. Build Windows x64 NSIS Installer
+# 5. Build Windows x64 NSIS Installer
 npx tauri build --bundles nsis
 ```

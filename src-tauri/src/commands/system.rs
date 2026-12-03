@@ -62,3 +62,19 @@ pub async fn list_local_directory(dir_path: Option<String>) -> Result<LocalDirLi
         .await
         .map_err(|e| ArchiveError::Internal(e.to_string()))?
 }
+
+/// Reads Windows DWM accent color as a `#RRGGBB` string for automatic theming.
+#[tauri::command]
+pub async fn get_windows_accent_color() -> Result<String, ArchiveError> {
+    tokio::task::spawn_blocking(system::get_windows_accent_color)
+        .await
+        .map_err(|e| ArchiveError::Internal(e.to_string()))
+}
+
+/// Reveals and focuses the main window once frontend initialization has sized and rendered it.
+#[tauri::command]
+pub fn show_main_window(window: tauri::WebviewWindow) -> Result<(), ArchiveError> {
+    window.show().map_err(|e| ArchiveError::Internal(e.to_string()))?;
+    let _ = window.set_focus();
+    Ok(())
+}
