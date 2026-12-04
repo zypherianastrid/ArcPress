@@ -1,8 +1,37 @@
+import { invoke } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 
 function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+let cachedE2eActive: boolean | null = null;
+
+async function isE2eHarnessActive(): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  if (cachedE2eActive !== null) return cachedE2eActive;
+  try {
+    cachedE2eActive = await invoke<boolean>('is_e2e_harness_active');
+  } catch {
+    cachedE2eActive = false;
+  }
+  return cachedE2eActive;
+}
+
+async function resolveE2eDialog(
+  kind: 'open_files' | 'open_dir' | 'save_archive' | 'save_file',
+  defaultPath?: string
+): Promise<string[] | null> {
+  if (!(await isE2eHarnessActive())) return null;
+  try {
+    return await invoke<string[] | null>('e2e_resolve_dialog', {
+      kind,
+      defaultPath: defaultPath ?? null,
+    });
+  } catch {
+    return null;
+  }
 }
 
 export async function pickFilesDialog(options?: {
@@ -13,6 +42,10 @@ export async function pickFilesDialog(options?: {
 }): Promise<string[]> {
   if (!isTauriRuntime()) {
     return [];
+  }
+  const e2ePaths = await resolveE2eDialog(options?.directory ? 'open_dir' : 'open_files');
+  if (e2ePaths !== null) {
+    return options?.multiple === false ? e2ePaths.slice(0, 1) : e2ePaths;
   }
   const result = await open({
     multiple: options?.multiple ?? true,
@@ -27,6 +60,10 @@ export async function pickFilesDialog(options?: {
 export async function pickSaveArchiveDialog(defaultPath?: string): Promise<string | null> {
   if (!isTauriRuntime()) {
     return defaultPath ?? null;
+  }
+  const e2ePaths = await resolveE2eDialog('save_archive', defaultPath);
+  if (e2ePaths !== null) {
+    return e2ePaths[0] ?? null;
   }
   return save({
     defaultPath,
@@ -45,6 +82,10 @@ export async function pickSaveFileDialog(
 ): Promise<string | null> {
   if (!isTauriRuntime()) {
     return defaultPath ?? null;
+  }
+  const e2ePaths = await resolveE2eDialog('save_file', defaultPath);
+  if (e2ePaths !== null) {
+    return e2ePaths[0] ?? null;
   }
   return save({ defaultPath, filters });
 }

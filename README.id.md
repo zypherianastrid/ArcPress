@@ -15,7 +15,7 @@
 
 <p align="center">
   <a href="https://github.com/zypherianastrid/ArchivePeak/releases/latest">
-    <img src="https://img.shields.io/badge/Rilis-v1.2.1%20Windows%20x64-0067C0?style=for-the-badge&logo=windows" alt="Unduh Installer Windows x64 v1.2.1" />
+    <img src="https://img.shields.io/badge/Rilis-v1.3.0%20Windows%20x64-0067C0?style=for-the-badge&logo=windows" alt="Unduh Installer Windows x64 v1.3.0" />
   </a>
   <img src="https://img.shields.io/badge/Tauri-v2-24C8D8?style=for-the-badge&logo=tauri" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Rust-Engine%20Native-DEA584?style=for-the-badge&logo=rust" alt="Rust Core" />
@@ -28,11 +28,13 @@
 
 **ArchivePeak** adalah software pengelola arsip desktop untuk Windows x64 yang dirancang untuk kecepatan tinggi dan UI tetap responsif pada file besar. Seluruh proses I/O file, kompresi, ekstraksi, kriptografi, checksum, serta komputasi GPU berjalan di backend native Rust, sedangkan antarmuka React + TypeScript berkomunikasi secara asinkron melalui Tauri IPC.
 
-### Fitur Utama (v1.2.1)
+### Fitur Utama (v1.3.0)
 
-- **Ekstraksi Batch File Kecil Mulus & Bebas Freeze Windows (v1.2.1)**:
-  - **Ekstraksi Batch Berurutan**: Ekstraksi multi-arsip (`BatchExtractView` & `ExtractView`) kini berjalan satu per satu secara berurutan hingga tuntas, mencegah lonjakan thread dan antrean disk bersamaan.
-  - **Pembatasan Thread & Prioritas Ramah OS**: Pohon file kecil (`>= 128` entri, rata-rata `< 64 KiB`) membatasi worker (`2–4` thread) pada `THREAD_PRIORITY_BELOW_NORMAL`, melewatkan probe driver GPU saat ekstrak ZIP, dan meng-cache verifikasi direktori induk (`resolve_safe_destination_cached`) sehingga DWM, Explorer, dan UI tetap responsif (`498.4 ms` untuk `2,000 File Kecil` / **6.37x** lebih cepat dari baseline).
+- **Ekstraksi & Kompresi Batch Halus Tanpa Lag Windows (v1.3.0)**:
+  - **Antrean Batch Sekuensial**: `BatchExtractView`, `ExtractView`, dan `QuickCompressView` mengeksekusi antrean batch satu per satu (`extractArchiveJobAndWait` / `createArchiveJobAndWait`) agar CPU/disk/Windows Defender tidak kewalahan bersamaan.
+  - **Throttling Worker & Cache Direktori Aman**: Arsip dengan ribuan file kecil (`>= 128` entri, rata-rata `< 64 KiB`) membatasi worker ekstraksi (`2–4` thread) pada prioritas `THREAD_PRIORITY_BELOW_NORMAL`, melewati probe driver GPU yang tidak perlu saat ekstraksi ZIP, serta menggunakan cache direktori terverifikasi (`resolve_safe_destination_cached`), mempercepat ekstraksi `2,000 File Kecil` menjadi **498.4 ms** (`6.37x` vs baseline).
+- **Peningkatan Aksesibilitas, Target Klik & Kualitas Kode (v1.3.0)**:
+  - Kontras warna WCAG 2 AA penuh (termasuk penyesuaian otomatis warna aksen Windows di tema Dark/Light), struktur ARIA `table -> rowgroup -> row` yang valid, target klik `>= 28px` di semua kontrol, subtitle TitleBar mode compact yang sesuai, lencana versi di tab Pengaturan, serta **0** warning kompilasi maupun `clippy -- -D warnings`.
 
 - **Redesign Antarmuka Light-Shell Modern & Warna Aksen Windows Dinamis**:
   - Desain antarmuka baru dengan latar *soft-slate* (`#F6F7F9`), kartu putih beradius halus (`16px`–`20px`), tombol dan kontrol segmen berbentuk pill, bilah judul `48px` dengan pemicu *Command Palette*, serta sinkronisasi **Warna Aksen Windows Otomatis** mengikuti warna wallpaper/DWM (`#2A6F97` *steel-blue* sebagai fallback).
@@ -143,9 +145,9 @@ Diukur pada build Release (`opt-level = 3`, `lto = "fat"`, `codegen-units = 1`) 
 
 ## Unduh Installer (Windows 64-bit)
 
-Unduh installer resmi 64-bit (NSIS) berikon ArchivePeak beserta registrasi menu klik-kanan Explorer dari [**GitHub Releases (`v1.2.1`)**](https://github.com/zypherianastrid/ArchivePeak/releases/tag/v1.2.1):
+Unduh installer resmi 64-bit (NSIS) berikon ArchivePeak beserta registrasi menu klik-kanan Explorer dari [**GitHub Releases (`v1.3.0`)**](https://github.com/zypherianastrid/ArchivePeak/releases/tag/v1.3.0):
 
-- **`ArchivePeak_1.2.1_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
+- **`ArchivePeak_1.3.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
 
 > Catatan Akselerasi GPU: Deteksi CUDA Driver &amp; OpenCL, pre-screening/benchmark entropi di GPU, dan manajemen batas VRAM berjalan otomatis pada GPU yang mendukung. Kompresi stream lossless penuh di GPU via NVIDIA nvCOMP aktif otomatis apabila `nvcomp64*.dll` diletakkan di sebelah `archivepeak.exe` atau di `%CUDA_PATH%\bin`; bila belum terpasang, ArchivePeak beralih mulus ke CPU SIMD (`zlib-rs` AVX2 + `zstdmt`).
 
@@ -162,7 +164,7 @@ cd src-tauri\shell-ext
 cargo build --release
 cd ..\..
 
-# 3. Jalankan seluruh uji backend Rust (105 test)
+# 3. Jalankan seluruh uji backend Rust (107 test)
 cd src-tauri
 cargo test --lib
 cd ..
