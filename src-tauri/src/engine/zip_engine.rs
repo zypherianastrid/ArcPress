@@ -9,7 +9,8 @@ use zip::{CompressionMethod as ZipCompression, ZipArchive, ZipWriter};
 
 use crate::engine::io_helpers::{
     collect_source_files, resolve_conflict_path, stream_copy_guarded,
-    stream_copy_guarded_with_buf, stream_copy_no_crc_atomic, AtomicOutputFile, FastExtractFile,
+    stream_copy_guarded_with_buf, stream_copy_no_crc_atomic, AtomicOutputFile, CopyProgress,
+    FastExtractFile,
 };
 use crate::engine::perf::{self, DirCache};
 use crate::engine::split_volume::{
@@ -328,10 +329,12 @@ impl ArchiveFormat for ZipEngine {
                                         &mut src,
                                         Some(&mut zw),
                                         None,
-                                        ctx,
+                                        CopyProgress {
+                                            ctx,
+                                            total_bytes,
+                                            current_label: &entry_name,
+                                        },
                                         &mut dummy_acc,
-                                        total_bytes,
-                                        &entry_name,
                                         &mut copy_buf,
                                     )?;
                                     let cursor = zw
@@ -351,10 +354,12 @@ impl ArchiveFormat for ZipEngine {
                                         &mut src,
                                         Some(&mut zw),
                                         None,
-                                        ctx,
+                                        CopyProgress {
+                                            ctx,
+                                            total_bytes,
+                                            current_label: &entry_name,
+                                        },
                                         &mut dummy_acc,
-                                        total_bytes,
-                                        &entry_name,
                                         &mut copy_buf,
                                     )?;
                                     let bw = zw
@@ -404,10 +409,12 @@ impl ArchiveFormat for ZipEngine {
                             &mut src,
                             Some(&mut zip),
                             None,
-                            ctx,
+                            CopyProgress {
+                                ctx,
+                                total_bytes,
+                                current_label: &entry_name,
+                            },
                             &mut dummy_acc,
-                            total_bytes,
-                            &entry_name,
                             &mut local_buf,
                         )?;
                         let done =
@@ -736,10 +743,12 @@ impl ArchiveFormat for ZipEngine {
                 &mut entry,
                 &mut out_file,
                 &guard,
-                ctx,
+                CopyProgress {
+                    ctx,
+                    total_bytes: total_declared,
+                    current_label: &task.rel_str,
+                },
                 &processed_atomic,
-                total_declared,
-                &task.rel_str,
                 buf,
             )?;
             let committed = fast_out.commit_with_mtime(out_file, written, mtime)?;

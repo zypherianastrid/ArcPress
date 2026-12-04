@@ -107,6 +107,9 @@ struct JobControlInternal {
     pause_cv: Condvar,
 }
 
+type StateUpdater = Arc<dyn Fn(&JobProgressEvent) + Send + Sync>;
+type JobTaskFn = Box<dyn FnOnce(&JobContext) -> Result<(u64, u64, Option<String>), ArchiveError> + Send>;
+
 /// Execution context passed to archive engines for cancellation, pause/resume,
 /// and lock-free throttled progress reporting.
 pub struct JobContext {
@@ -117,7 +120,7 @@ pub struct JobContext {
     start_time: Instant,
     last_emit_ms: AtomicU64,
     sink: ProgressSink,
-    state_updater: Option<Arc<dyn Fn(&JobProgressEvent) + Send + Sync>>,
+    state_updater: Option<StateUpdater>,
 }
 
 impl JobContext {
@@ -275,7 +278,7 @@ struct PendingJob {
     title: String,
     control: Arc<JobControlInternal>,
     sink: ProgressSink,
-    task: Box<dyn FnOnce(&JobContext) -> Result<(u64, u64, Option<String>), ArchiveError> + Send>,
+    task: JobTaskFn,
 }
 
 struct JobEntryMeta {

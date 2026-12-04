@@ -62,7 +62,7 @@ TAURI_MOCK_INIT_SCRIPT = """
     },
     invoke(cmd, args) {
       if (cmd === 'get_app_meta') {
-        return Promise.resolve({ version: '1.2.1', platform: 'windows', arch: 'x86_64', threads: 8 });
+        return Promise.resolve({ version: '1.3.0', platform: 'windows', arch: 'x86_64', threads: 8 });
       }
       if (cmd === 'take_startup_action') {
         return Promise.resolve(null);

@@ -14,7 +14,7 @@ import {
 } from '@/ui';
 import {
   cancelJob,
-  createArchiveJob,
+  createArchiveJobAndWait,
   type ArchiveFormatKind,
 } from '@/ipc/archive';
 import { revealInExplorer } from '@/ipc/system';
@@ -60,6 +60,18 @@ export function QuickCompressView({
 
   const [itemsMap, setItemsMap] = useState<Record<string, BatchItemState>>({});
   const startedKeysRef = useRef<Set<string>>(new Set());
+  const pendingQueueRef = useRef<
+    Array<{
+      key: string;
+      sourcePath: string;
+      targetArchive: string;
+      level: number;
+      method: 'store' | 'auto';
+    }>
+  >([]);
+  const drainingRef = useRef(false);
+  const configRef = useRef({ defaultThreads, format, locale, upsertEvent, pushToast });
+  configRef.current = { defaultThreads, format, locale, upsertEvent, pushToast };
 
   useEffect(() => {
     if (paths.length === 0) return;
@@ -120,68 +132,114 @@ export function QuickCompressView({
         return;
       }
 
-      void createArchiveJob(
-        {
-          sources: [sourcePath],
-          outputPath: targetArchive,
-          format,
-          level,
-          method,
-          threads: defaultThreads,
-          includePatterns: [],
-          excludePatterns: [],
-          ignoreHidden: false,
-          deleteSourceAfter: false,
-          password: null,
-          encryptFilenames: false,
-          solidArchive: format === 'sevenZ',
-          dictionarySizeMb: format === 'sevenZ' ? 16 : 0,
-          splitVolumeBytes: 0,
-        },
-        (ev) => {
-          upsertEvent(ev);
-          if (ev.status === 'completed') {
-            const finalPath = ev.outputPath ?? targetArchive;
-            setItemsMap((prev) => ({
-              ...prev,
-              [key]: {
-                ...(prev[key] ?? { sourcePath, targetArchive, jobId: ev.jobId, error: null }),
-                donePath: finalPath,
+      pendingQueueRef.current.push({
+        key,
+        sourcePath,
+        targetArchive,
+        level,
+        method,
+      });
+    });
+
+    if (!isTauriRuntime() || drainingRef.current || pendingQueueRef.current.length === 0) {
+      return;
+    }
+
+    drainingRef.current = true;
+    const drainQueue = async () => {
+      try {
+        while (pendingQueueRef.current.length > 0) {
+          const item = pendingQueueRef.current.shift()!;
+          const cfg = configRef.current;
+          try {
+            await createArchiveJobAndWait(
+              {
+                sources: [item.sourcePath],
+                outputPath: item.targetArchive,
+                format: cfg.format,
+                level: item.level,
+                method: item.method,
+                threads: cfg.defaultThreads,
+                includePatterns: [],
+                excludePatterns: [],
+                ignoreHidden: false,
+                deleteSourceAfter: false,
+                password: null,
+                encryptFilenames: false,
+                solidArchive: cfg.format === 'sevenZ',
+                dictionarySizeMb: cfg.format === 'sevenZ' ? 16 : 0,
+                splitVolumeBytes: 0,
               },
-            }));
-          } else if (ev.status === 'failed' && ev.error) {
-            const loc = localizeError(ev.error, locale);
+              (ev) => {
+                configRef.current.upsertEvent(ev);
+                if (ev.status === 'completed') {
+                  const finalPath = ev.outputPath ?? item.targetArchive;
+                  setItemsMap((prev) => ({
+                    ...prev,
+                    [item.key]: {
+                      ...(prev[item.key] ?? {
+                        sourcePath: item.sourcePath,
+                        targetArchive: item.targetArchive,
+                        jobId: ev.jobId,
+                        error: null,
+                      }),
+                      donePath: finalPath,
+                    },
+                  }));
+                } else if (ev.status === 'failed' && ev.error) {
+                  const loc = localizeError(ev.error, configRef.current.locale);
+                  setItemsMap((prev) => ({
+                    ...prev,
+                    [item.key]: {
+                      ...(prev[item.key] ?? {
+                        sourcePath: item.sourcePath,
+                        targetArchive: item.targetArchive,
+                        jobId: ev.jobId,
+                        donePath: null,
+                      }),
+                      error: loc,
+                    },
+                  }));
+                }
+              },
+              (jobId) => {
+                setItemsMap((prev) => ({
+                  ...prev,
+                  [item.key]: {
+                    ...(prev[item.key] ?? {
+                      sourcePath: item.sourcePath,
+                      targetArchive: item.targetArchive,
+                      donePath: null,
+                      error: null,
+                    }),
+                    jobId,
+                  },
+                }));
+              }
+            );
+          } catch (err) {
+            const loc = localizeError(err, cfg.locale);
             setItemsMap((prev) => ({
               ...prev,
-              [key]: {
-                ...(prev[key] ?? { sourcePath, targetArchive, jobId: ev.jobId, donePath: null }),
+              [item.key]: {
+                ...(prev[item.key] ?? {
+                  sourcePath: item.sourcePath,
+                  targetArchive: item.targetArchive,
+                  jobId: null,
+                  donePath: null,
+                }),
                 error: loc,
               },
             }));
+            cfg.pushToast({ tone: 'danger', title: loc.title, description: loc.description });
           }
         }
-      )
-        .then((jobId) => {
-          setItemsMap((prev) => ({
-            ...prev,
-            [key]: {
-              ...(prev[key] ?? { sourcePath, targetArchive, donePath: null, error: null }),
-              jobId,
-            },
-          }));
-        })
-        .catch((err) => {
-          const loc = localizeError(err, locale);
-          setItemsMap((prev) => ({
-            ...prev,
-            [key]: {
-              ...(prev[key] ?? { sourcePath, targetArchive, jobId: null, donePath: null }),
-              error: loc,
-            },
-          }));
-          pushToast({ tone: 'danger', title: loc.title, description: loc.description });
-        });
-    });
+      } finally {
+        drainingRef.current = false;
+      }
+    };
+
+    void drainQueue();
   }, [paths, format, defaultPreset, defaultThreads, locale, upsertEvent, pushToast]);
 
   const ext = formatExtension(format);

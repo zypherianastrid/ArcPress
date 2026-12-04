@@ -97,11 +97,11 @@ export async function extractArchiveJob(
 }
 
 /**
- * Submits an extraction job and resolves with `{ jobId, terminalEvent }` only once the job
- * reaches a terminal state (`completed`, `failed`, or `cancelled`), preventing batch floods.
+ * Shared wrapper that submits a background job and resolves with `{ jobId, terminalEvent }`
+ * only once the job reaches a terminal state (`completed`, `failed`, or `cancelled`).
  */
-export async function extractArchiveJobAndWait(
-  options: ExtractArchiveOptions,
+async function runJobAndWait(
+  submitJob: (onEvent: (event: JobProgressEvent) => void) => Promise<string>,
   onEvent: (event: JobProgressEvent) => void,
   onJobId?: (jobId: string) => void
 ): Promise<{ jobId: string; terminalEvent: JobProgressEvent }> {
@@ -110,7 +110,7 @@ export async function extractArchiveJobAndWait(
     resolveTerminal = resolve;
   });
 
-  const jobId = await extractArchiveJob(options, (ev) => {
+  const jobId = await submitJob((ev) => {
     onEvent(ev);
     if (ev.status === 'completed' || ev.status === 'failed' || ev.status === 'cancelled') {
       resolveTerminal(ev);
@@ -120,6 +120,29 @@ export async function extractArchiveJobAndWait(
 
   const terminalEvent = await terminalPromise;
   return { jobId, terminalEvent };
+}
+
+/**
+ * Submits a creation job and awaits its terminal event to keep batches sequential.
+ */
+export async function createArchiveJobAndWait(
+  options: CreateArchiveOptions,
+  onEvent: (event: JobProgressEvent) => void,
+  onJobId?: (jobId: string) => void
+): Promise<{ jobId: string; terminalEvent: JobProgressEvent }> {
+  return runJobAndWait((cb) => createArchiveJob(options, cb), onEvent, onJobId);
+}
+
+/**
+ * Submits an extraction job and resolves with `{ jobId, terminalEvent }` only once the job
+ * reaches a terminal state (`completed`, `failed`, or `cancelled`), preventing batch floods.
+ */
+export async function extractArchiveJobAndWait(
+  options: ExtractArchiveOptions,
+  onEvent: (event: JobProgressEvent) => void,
+  onJobId?: (jobId: string) => void
+): Promise<{ jobId: string; terminalEvent: JobProgressEvent }> {
+  return runJobAndWait((cb) => extractArchiveJob(options, cb), onEvent, onJobId);
 }
 
 export async function testArchiveJob(

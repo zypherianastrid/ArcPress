@@ -205,7 +205,7 @@ pub fn open_preallocated_write(path: &Path, expected_bytes: u64) -> std::io::Res
         .truncate(true)
         .open(path)?;
     // Cap preallocation safely at 2 GiB so bogus archive headers cannot exhaust disk prematurely
-    if expected_bytes >= 64 * 1024 && expected_bytes <= 2 * 1024 * 1024 * 1024 {
+    if (64 * 1024..=2 * 1024 * 1024 * 1024).contains(&expected_bytes) {
         let _ = file.set_len(expected_bytes);
     }
     Ok(file)
@@ -392,11 +392,11 @@ mod tests {
         let mut f = File::create(&rand_p).unwrap();
         let mut s = 0x9E37_79B9_7F4A_7C15u64;
         let mut rnd = vec![0u8; 128 * 1024];
-        for w in rnd.chunks_exact_mut(8) {
+        for w in rnd.as_chunks_mut::<8>().0 {
             s ^= s << 13;
             s ^= s >> 7;
             s ^= s << 17;
-            w.copy_from_slice(&s.to_le_bytes());
+            *w = s.to_le_bytes();
         }
         f.write_all(&rnd).unwrap();
         assert!(should_store_incompressible(&rand_p, rnd.len() as u64));
