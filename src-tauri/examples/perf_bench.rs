@@ -56,11 +56,11 @@ fn generate_incompressible_file(path: &Path, total_bytes: usize) {
     let mut buf = vec![0u8; 64 * 1024];
     let mut written = 0usize;
     while written < total_bytes {
-        for word in buf.chunks_exact_mut(8) {
+        for word in buf.as_chunks_mut::<8>().0 {
             state ^= state << 13;
             state ^= state >> 7;
             state ^= state << 17;
-            word.copy_from_slice(&state.to_le_bytes());
+            *word = state.to_le_bytes();
         }
         let take = (total_bytes - written).min(buf.len());
         f.write_all(&buf[..take]).unwrap();

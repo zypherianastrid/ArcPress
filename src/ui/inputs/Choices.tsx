@@ -253,11 +253,12 @@ export function Slider({
         }}
         onKeyDown={handleKeyDown}
       >
-        <Box
-          className="ap-slider-fill"
-          style={{ transform: `scaleX(${clampedRatio})` }}
-          aria-hidden="true"
-        />
+        <Box className="ap-slider-rail" aria-hidden="true">
+          <Box
+            className="ap-slider-fill"
+            style={{ transform: `scaleX(${clampedRatio})` }}
+          />
+        </Box>
         <Box
           className="ap-slider-thumb"
           style={{ left: `${clampedRatio * 100}%` }}

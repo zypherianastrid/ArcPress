@@ -52,8 +52,8 @@ fn is_joliet_escape(vd: &[u8]) -> bool {
 fn decode_iso_name(raw: &[u8], joliet: bool) -> String {
     let decoded = if joliet {
         let mut units = Vec::with_capacity(raw.len() / 2);
-        for chunk in raw.chunks_exact(2) {
-            units.push(u16::from_be_bytes([chunk[0], chunk[1]]));
+        for &chunk in raw.as_chunks::<2>().0 {
+            units.push(u16::from_be_bytes(chunk));
         }
         String::from_utf16_lossy(&units)
     } else {
@@ -756,15 +756,19 @@ fn build_path_table(
     (raw, data_len)
 }
 
-fn write_pvd_or_svd_sector(
-    buf: &mut [u8; SECTOR_SIZE as usize],
-    is_joliet: bool,
+struct IsoDescriptorLayout {
     vol_space_sectors: u32,
     pt_size_bytes: u32,
     l_path_lba: u32,
     m_path_lba: u32,
     root_dir_lba: u32,
     root_dir_len: u32,
+}
+
+fn write_pvd_or_svd_sector(
+    buf: &mut [u8; SECTOR_SIZE as usize],
+    is_joliet: bool,
+    layout: &IsoDescriptorLayout,
 ) {
     buf.fill(0);
     buf[0] = if is_joliet { 2 } else { 1 };
@@ -774,7 +778,7 @@ fn write_pvd_or_svd_sector(
     if is_joliet {
         let sys_id = encode_utf16be_clamped("ARCHIVEPEAK", 16);
         let mut s_slot = [0u8; 32];
-        for c in s_slot.chunks_exact_mut(2) {
+        for c in s_slot.as_chunks_mut::<2>().0 {
             c[1] = b' ';
         }
         s_slot[..sys_id.len()].copy_from_slice(&sys_id);
@@ -782,7 +786,7 @@ fn write_pvd_or_svd_sector(
 
         let vol_id = encode_utf16be_clamped("ArchivePeak", 16);
         let mut v_slot = [0u8; 32];
-        for c in v_slot.chunks_exact_mut(2) {
+        for c in v_slot.as_chunks_mut::<2>().0 {
             c[1] = b' ';
         }
         v_slot[..vol_id.len()].copy_from_slice(&vol_id);
@@ -802,19 +806,19 @@ fn write_pvd_or_svd_sector(
         buf[40..40 + vol.len()].copy_from_slice(vol);
     }
 
-    write_u32_both(&mut buf[80..88], vol_space_sectors);
+    write_u32_both(&mut buf[80..88], layout.vol_space_sectors);
     write_u16_both(&mut buf[120..124], 1); // Volume Set Size
     write_u16_both(&mut buf[124..128], 1); // Volume Sequence Number
     write_u16_both(&mut buf[128..132], SECTOR_SIZE as u16);
-    write_u32_both(&mut buf[132..140], pt_size_bytes);
-    buf[140..144].copy_from_slice(&l_path_lba.to_le_bytes());
-    buf[148..152].copy_from_slice(&m_path_lba.to_be_bytes());
+    write_u32_both(&mut buf[132..140], layout.pt_size_bytes);
+    buf[140..144].copy_from_slice(&layout.l_path_lba.to_le_bytes());
+    buf[148..152].copy_from_slice(&layout.m_path_lba.to_be_bytes());
 
     // Root directory record (fixed 34 bytes at offset 156..190)
     let root = &mut buf[156..190];
     root[0] = 34;
-    write_u32_both(&mut root[2..10], root_dir_lba);
-    write_u32_both(&mut root[10..18], root_dir_len);
+    write_u32_both(&mut root[2..10], layout.root_dir_lba);
+    write_u32_both(&mut root[10..18], layout.root_dir_len);
     root[18] = 126;
     root[19] = 1;
     root[20] = 1;
@@ -1022,24 +1026,28 @@ fn create_iso_9660_joliet(
     write_pvd_or_svd_sector(
         &mut vd_buf,
         false,
-        vol_space_sectors,
-        pvd_pt_len,
-        pvd_l_pt_lba,
-        pvd_m_pt_lba,
-        dirs[0].pvd_lba,
-        dirs[0].pvd_len,
+        &IsoDescriptorLayout {
+            vol_space_sectors,
+            pt_size_bytes: pvd_pt_len,
+            l_path_lba: pvd_l_pt_lba,
+            m_path_lba: pvd_m_pt_lba,
+            root_dir_lba: dirs[0].pvd_lba,
+            root_dir_len: dirs[0].pvd_len,
+        },
     );
     writer.write_all(&vd_buf)?;
 
     write_pvd_or_svd_sector(
         &mut vd_buf,
         true,
-        vol_space_sectors,
-        jol_pt_len,
-        jol_l_pt_lba,
-        jol_m_pt_lba,
-        dirs[0].joliet_lba,
-        dirs[0].joliet_len,
+        &IsoDescriptorLayout {
+            vol_space_sectors,
+            pt_size_bytes: jol_pt_len,
+            l_path_lba: jol_l_pt_lba,
+            m_path_lba: jol_m_pt_lba,
+            root_dir_lba: dirs[0].joliet_lba,
+            root_dir_len: dirs[0].joliet_len,
+        },
     );
     writer.write_all(&vd_buf)?;
 

@@ -92,12 +92,9 @@ impl Crc64Ecma {
 
     fn update(&mut self, data: &[u8]) {
         let mut crc = !self.0;
-        let mut chunks = data.chunks_exact(8);
-        for chunk in &mut chunks {
-            let word = u64::from_le_bytes([
-                chunk[0], chunk[1], chunk[2], chunk[3],
-                chunk[4], chunk[5], chunk[6], chunk[7],
-            ]);
+        let (chunks, rem) = data.as_chunks::<8>();
+        for &chunk in chunks {
+            let word = u64::from_le_bytes(chunk);
             crc ^= word;
             crc = CRC64_ECMA_TABLES[7][(crc & 0xff) as usize]
                 ^ CRC64_ECMA_TABLES[6][((crc >> 8) & 0xff) as usize]
@@ -108,7 +105,7 @@ impl Crc64Ecma {
                 ^ CRC64_ECMA_TABLES[1][((crc >> 48) & 0xff) as usize]
                 ^ CRC64_ECMA_TABLES[0][((crc >> 56) & 0xff) as usize];
         }
-        for &b in chunks.remainder() {
+        for &b in rem {
             crc = (crc >> 8) ^ CRC64_ECMA_TABLES[0][((crc ^ b as u64) & 0xff) as usize];
         }
         self.0 = !crc;
@@ -868,7 +865,7 @@ pub fn run_backup_now(
                 matches.push((mtime, path));
             }
         }
-        matches.sort_by(|a, b| b.0.cmp(&a.0));
+        matches.sort_by_key(|a| std::cmp::Reverse(a.0));
         for (_mtime, old_path) in matches.into_iter().skip(retention_count) {
             if fs::remove_file(old_path).is_ok() {
                 pruned_count += 1;

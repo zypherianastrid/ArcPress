@@ -22,16 +22,9 @@ fn to_secret(password: Option<String>) -> Option<SecretString> {
         .map(|s| SecretString::new(s.to_string()))
 }
 
+#[derive(Default)]
 pub struct BackendState {
     pub job_manager: JobManager,
-}
-
-impl Default for BackendState {
-    fn default() -> Self {
-        Self {
-            job_manager: JobManager::default(),
-        }
-    }
 }
 
 #[tauri::command]

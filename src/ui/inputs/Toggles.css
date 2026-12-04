@@ -3,6 +3,7 @@
     display: inline-flex;
     align-items: center;
     gap: 10px;
+    min-height: 30px;
     cursor: pointer;
     color: var(--text-primary);
   }
@@ -97,6 +98,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    min-height: 30px;
     cursor: pointer;
   }
 

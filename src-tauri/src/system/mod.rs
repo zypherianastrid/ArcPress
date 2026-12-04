@@ -525,7 +525,7 @@ pub fn reveal_in_explorer(target_path: &str) -> Result<(), ArchiveError> {
                 .spawn()
                 .map_err(ArchiveError::Io)?;
         }
-        return Ok(());
+        Ok(())
     }
 
     #[cfg(target_os = "macos")]
@@ -535,7 +535,7 @@ pub fn reveal_in_explorer(target_path: &str) -> Result<(), ArchiveError> {
             .args(["-R", target_path])
             .spawn()
             .map_err(ArchiveError::Io)?;
-        return Ok(());
+        Ok(())
     }
 
     #[cfg(all(unix, not(target_os = "macos")))]

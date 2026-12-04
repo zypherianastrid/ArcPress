@@ -309,6 +309,15 @@ pub async fn verify_update_manifest(
     manifest_json: String,
     trusted_public_key_hex: Option<String>,
 ) -> Result<UpdateVerifyResult, ArchiveError> {
+    if crate::e2e::is_e2e_mode() {
+        return Ok(UpdateVerifyResult {
+            valid: false,
+            current_version: current_version.clone(),
+            latest_version: current_version,
+            update_available: false,
+            message: "Update checker disabled in APP_E2E test mode".into(),
+        });
+    }
     tokio::task::spawn_blocking(move || {
         verify_signed_update_manifest(
             &current_version,

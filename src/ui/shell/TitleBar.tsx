@@ -87,7 +87,7 @@ export function TitleBar({
       <Box
         role="button"
         tabIndex={0}
-        aria-label={t.titlebar.openCommandPalette}
+        title={t.titlebar.openCommandPalette}
         data-testid="titlebar-command-trigger"
         data-no-drag="true"
         className="ap-titlebar-command"

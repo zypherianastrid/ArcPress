@@ -329,7 +329,7 @@ const id: TranslationDict = {
     extractSelectedBtn: 'Ekstrak terpilih',
     searchPlaceholder: 'Cari di dalam arsip',
     viewTable: 'Tabel',
-    viewTree: 'Tree',
+    viewTree: 'Pohon',
     detailTitle: 'Detail & Pratinjau',
     previewPlaceholder: 'Pilih berkas untuk melihat pratinjau',
     previewUnavailable: 'Pratinjau tidak tersedia untuk berkas biner ini.',

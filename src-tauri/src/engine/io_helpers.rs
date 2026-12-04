@@ -409,15 +409,21 @@ pub fn resolve_conflict_path(
     }
 }
 
+/// Bundles progress reporting parameters for streaming copy helpers.
+#[derive(Clone, Copy)]
+pub struct CopyProgress<'a> {
+    pub ctx: &'a JobContext,
+    pub total_bytes: u64,
+    pub current_label: &'a str,
+}
+
 /// [OPTIMASI-PERF] Streams bytes from `reader` using a caller-provided reusable buffer.
 pub fn stream_copy_guarded_with_buf<R: Read, W: Write>(
     reader: &mut R,
     mut writer: Option<&mut W>,
     bomb_guard: Option<&mut BombGuard>,
-    ctx: &JobContext,
+    progress: CopyProgress<'_>,
     processed_acc: &mut u64,
-    total_bytes: u64,
-    current_label: &str,
     buf: &mut [u8],
 ) -> Result<(u64, u32), ArchiveError> {
     let mut hasher = Crc32Hasher::new();
@@ -425,7 +431,7 @@ pub fn stream_copy_guarded_with_buf<R: Read, W: Write>(
     let mut guard = bomb_guard;
 
     loop {
-        ctx.check_point()?;
+        progress.ctx.check_point()?;
         let n = reader.read(buf)?;
         if n == 0 {
             break;
@@ -440,7 +446,11 @@ pub fn stream_copy_guarded_with_buf<R: Read, W: Write>(
         }
         entry_written += n as u64;
         *processed_acc = processed_acc.saturating_add(n as u64);
-        ctx.report_progress(*processed_acc, total_bytes, Some(current_label));
+        progress.ctx.report_progress(
+            *processed_acc,
+            progress.total_bytes,
+            Some(progress.current_label),
+        );
     }
 
     Ok((entry_written, hasher.finalize()))
@@ -452,15 +462,13 @@ pub fn stream_copy_no_crc_atomic<R: Read, W: Write>(
     reader: &mut R,
     writer: &mut W,
     bomb_guard: &AtomicBombGuard,
-    ctx: &JobContext,
+    progress: CopyProgress<'_>,
     processed_atomic: &AtomicU64,
-    total_bytes: u64,
-    current_label: &str,
     buf: &mut [u8],
 ) -> Result<u64, ArchiveError> {
     let mut entry_written = 0u64;
     loop {
-        ctx.check_point()?;
+        progress.ctx.check_point()?;
         let n = reader.read(buf)?;
         if n == 0 {
             break;
@@ -472,7 +480,9 @@ pub fn stream_copy_no_crc_atomic<R: Read, W: Write>(
         let done = processed_atomic
             .fetch_add(n as u64, Ordering::Relaxed)
             .saturating_add(n as u64);
-        ctx.report_progress(done, total_bytes, Some(current_label));
+        progress
+            .ctx
+            .report_progress(done, progress.total_bytes, Some(progress.current_label));
     }
     Ok(entry_written)
 }
@@ -494,10 +504,12 @@ pub fn stream_copy_guarded<R: Read, W: Write>(
             reader,
             writer,
             bomb_guard,
-            ctx,
+            CopyProgress {
+                ctx,
+                total_bytes,
+                current_label,
+            },
             processed_acc,
-            total_bytes,
-            current_label,
             &mut buf,
         )
     })

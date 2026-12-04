@@ -240,9 +240,14 @@ export function SettingsView() {
     <Stack gap="16px" flex={1} style={{ minHeight: 0 }} data-testid="settings-view">
       <Stack direction="row" align="center" justify="space-between" gap="12px" wrap="wrap">
         <Stack gap="4px">
-          <Text as="h1" variant="h1">
-            {t.settings.title}
-          </Text>
+          <Stack direction="row" align="center" gap="10px">
+            <Text as="h1" variant="h1">
+              {t.settings.title}
+            </Text>
+            <Badge tone="running" data-testid="settings-version-badge">
+              {`v${runtimeMeta.version}`}
+            </Badge>
+          </Stack>
           <Text tone="muted">{t.settings.subtitle}</Text>
         </Stack>
         <Stack direction="row" gap="8px">
@@ -825,7 +830,7 @@ export function SettingsView() {
                 label={locale === 'en' ? 'Release manifest JSON (optional offline package)' : 'JSON manifest rilis (opsional offline)'}
                 value={updateManifestInput}
                 onChange={setUpdateManifestInput}
-                placeholder='{"version":"1.0.0","downloadUrl":"...","publicKeyHex":"...","signatureHex":"..."}'
+                placeholder='{"version":"1.3.0","downloadUrl":"...","publicKeyHex":"...","signatureHex":"..."}'
               />
               <Stack direction="row" gap="8px">
                 <Button

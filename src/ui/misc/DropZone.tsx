@@ -54,7 +54,6 @@ export function DropZone({
     <Box
       role="button"
       tabIndex={disabled ? -1 : 0}
-      aria-label={label}
       aria-disabled={disabled ? 'true' : undefined}
       data-testid={testId}
       data-drag-over={dragOver ? 'true' : 'false'}

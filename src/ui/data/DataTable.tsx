@@ -171,7 +171,8 @@ export function DataTable<T>({
 
   return (
     <Box role="table" className="ap-table-card" data-testid={testId}>
-      <Box ref={headerRef} role="row" className="ap-table-header" style={{ gridTemplateColumns }}>
+      <Box role="rowgroup">
+        <Box ref={headerRef} role="row" className="ap-table-header" style={{ gridTemplateColumns }}>
         {columns.map((col, idx) => {
           const isSorted = sortKey === col.key;
           return (
@@ -211,9 +212,12 @@ export function DataTable<T>({
             </Box>
           );
         })}
+        </Box>
       </Box>
 
       <ScrollArea
+        containerRole="presentation"
+        viewportRole="rowgroup"
         viewportRef={viewportRef}
         style={{ height: `${height}px` }}
         onScrollViewport={(top, left) => {
@@ -221,7 +225,7 @@ export function DataTable<T>({
           if (headerRef.current) headerRef.current.scrollLeft = left;
         }}
       >
-        <Box role="rowgroup" style={{ position: 'relative', height: `${totalHeight}px` }}>
+        <Box style={{ position: 'relative', height: `${totalHeight}px` }}>
           {visibleRows.map((row, offsetIdx) => {
             const index = startIdx + offsetIdx;
             const key = getRowKey(row);

@@ -1,4 +1,5 @@
 pub mod commands;
+pub mod e2e;
 pub mod engine;
 pub mod error;
 pub mod jobs;
@@ -15,7 +16,7 @@ pub fn run() {
             tauri_plugin_window_state::StateFlags::all()
                 - tauri_plugin_window_state::StateFlags::VISIBLE,
         );
-    if system::is_compact_cli_launch() {
+    if system::is_compact_cli_launch() || e2e::is_e2e_mode() {
         win_state_builder = win_state_builder.with_denylist(&["main"]);
     }
 
@@ -78,6 +79,8 @@ pub fn run() {
             commands::system::list_local_directory,
             commands::system::get_windows_accent_color,
             commands::system::show_main_window,
+            e2e::is_e2e_harness_active,
+            e2e::e2e_resolve_dialog,
         ]);
 
     // [OPTIMASI-01] Log fatal runtime startup error cleanly instead of uninformative expect panic

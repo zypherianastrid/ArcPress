@@ -57,8 +57,7 @@ fn parse_asar_index(
     let json_len = u32::from_le_bytes(pre[12..16].try_into().unwrap()) as usize;
 
     if size_pickle_len != 4
-        || header_pickle_size < 8
-        || header_pickle_size > MAX_ASAR_HEADER_BYTES
+        || !(8..=MAX_ASAR_HEADER_BYTES).contains(&header_pickle_size)
         || json_len > header_pickle_size.saturating_sub(4)
     {
         return Err(ArchiveError::IntegrityFailed(

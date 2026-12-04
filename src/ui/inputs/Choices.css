@@ -115,19 +115,28 @@
     animation: ap-check-pop var(--duration-fast) var(--ease-spring);
   }
 
-  /* Slider - matches Main.dc.html */
+  /* Slider - 28px hit target wrapping 6px visual rail */
   .ap-slider-track {
-    height: 6px;
-    background-color: var(--bg-elevated);
-    border-radius: var(--radius-pill);
+    height: 28px;
+    display: flex;
+    align-items: center;
+    background-color: transparent;
     position: relative;
     cursor: pointer;
-    margin: 10px 0 4px;
+    margin: 0;
   }
 
   .ap-slider-track[aria-disabled='true'] {
     opacity: 0.45;
     cursor: not-allowed;
+  }
+
+  .ap-slider-rail {
+    height: 6px;
+    width: 100%;
+    background-color: var(--bg-elevated);
+    border-radius: var(--radius-pill);
+    overflow: hidden;
   }
 
   .ap-slider-fill {
@@ -141,7 +150,8 @@
 
   .ap-slider-thumb {
     position: absolute;
-    top: -6px;
+    top: 50%;
+    margin-top: -9px;
     width: 18px;
     height: 18px;
     border-radius: 50%;

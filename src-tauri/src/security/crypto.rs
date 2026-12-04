@@ -81,10 +81,12 @@ const CASCADE_MAGIC: &[u8; 6] = b"APVLT1";
 const CASCADE_LAYER2_NONCE_LEN: usize = 24;
 const CASCADE_MAC_LEN: usize = 32;
 
+type CascadeKeys = (Zeroizing<[u8; KEY_LEN]>, Zeroizing<[u8; KEY_LEN]>);
+
 fn derive_cascade_keys_argon2id(
     password: &SecretString,
     salt: &[u8; SALT_LEN],
-) -> Result<(Zeroizing<[u8; KEY_LEN]>, Zeroizing<[u8; KEY_LEN]>), ArchiveError> {
+) -> Result<CascadeKeys, ArchiveError> {
     let params = Params::new(19 * 1024, 2, 1, Some(KEY_LEN * 2))
         .map_err(|e| ArchiveError::Internal(e.to_string()))?;
     let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);

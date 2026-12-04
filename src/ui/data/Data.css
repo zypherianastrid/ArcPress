@@ -124,8 +124,9 @@
     align-items: center;
     gap: 4px;
     cursor: pointer;
-    min-width: 0;
-    padding: 4px 0;
+    min-width: 28px;
+    min-height: 28px;
+    padding: 4px 2px;
     border-radius: var(--radius-xs);
     transition: color var(--duration-fast) var(--ease-standard);
   }

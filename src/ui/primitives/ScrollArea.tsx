@@ -6,6 +6,8 @@ export interface ScrollAreaProps extends BoxProps {
   maxHeight?: string | number;
   viewportRef?: React.MutableRefObject<HTMLElement | null>;
   onScrollViewport?: (scrollTop: number, scrollLeft: number) => void;
+  containerRole?: React.AriaRole;
+  viewportRole?: React.AriaRole;
 }
 
 export function ScrollArea({
@@ -15,6 +17,8 @@ export function ScrollArea({
   style,
   viewportRef: externalRef,
   onScrollViewport,
+  containerRole,
+  viewportRole,
   ...rest
 }: ScrollAreaProps) {
   const internalRef = useRef<HTMLElement | null>(null);
@@ -118,6 +122,7 @@ export function ScrollArea({
 
   return (
     <Box
+      role={containerRole}
       className={`ap-scrollarea ${className ?? ''}`}
       data-scrolling={isScrolling ? 'true' : 'false'}
       style={{
@@ -130,10 +135,11 @@ export function ScrollArea({
         ref={(el) => {
           resolvedRef.current = el;
         }}
+        role={viewportRole}
         className="ap-scrollarea-viewport"
         onScroll={handleScroll}
         tabIndex={hasOverflow ? 0 : undefined}
-        aria-label={rest['aria-label'] ?? 'Area gulir'}
+        aria-label={hasOverflow || !viewportRole ? (rest['aria-label'] ?? 'Area gulir') : undefined}
       >
         {children}
       </Box>

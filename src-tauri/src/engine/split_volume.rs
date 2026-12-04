@@ -283,13 +283,9 @@ impl SplitZipReader {
         let mut cd_off_in_disk = raw_cd_off;
 
         // Check Zip64 EOCD Locator immediately before EOCD if present
-        let zip64_loc_rel = eocd_rel_search.checked_sub(20).and_then(|loc_pos| {
-            if &search_buf[loc_pos..loc_pos + 4] == b"PK\x06\x07" {
-                Some(loc_pos)
-            } else {
-                None
-            }
-        });
+        let zip64_loc_rel = eocd_rel_search
+            .checked_sub(20)
+            .filter(|&loc_pos| &search_buf[loc_pos..loc_pos + 4] == b"PK\x06\x07");
         if let Some(loc_pos) = zip64_loc_rel {
             let z64_eocd_disk = u32::from_le_bytes(
                 search_buf[loc_pos + 4..loc_pos + 8].try_into().unwrap(),

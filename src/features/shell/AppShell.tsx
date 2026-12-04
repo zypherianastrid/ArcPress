@@ -101,6 +101,39 @@ function mixRgb(a: [number, number, number], b: [number, number, number], t: num
   ];
 }
 
+function channelLum(c: number): number {
+  const s = c / 255;
+  return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+}
+
+function relativeLuminance(rgb: [number, number, number]): number {
+  return 0.2126 * channelLum(rgb[0]) + 0.7152 * channelLum(rgb[1]) + 0.0722 * channelLum(rgb[2]);
+}
+
+function contrastRatio(a: [number, number, number], b: [number, number, number]): number {
+  const l1 = relativeLuminance(a);
+  const l2 = relativeLuminance(b);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function ensureAccessibleFg(
+  base: [number, number, number],
+  bg: [number, number, number],
+  isDark: boolean,
+  minRatio = 5.0
+): [number, number, number] {
+  const target: [number, number, number] = isDark ? [255, 255, 255] : [0, 0, 0];
+  for (let step = 0; step <= 20; step += 1) {
+    const candidate = mixRgb(base, target, step / 20);
+    if (contrastRatio(candidate, bg) >= minRatio) {
+      return candidate;
+    }
+  }
+  return target;
+}
+
 function applyDynamicWindowsAccent(hex: string, themeMode: 'dark' | 'light' | 'system'): void {
   const root = document.documentElement;
   const rgb = parseHexRgb(hex);
@@ -110,15 +143,23 @@ function applyDynamicWindowsAccent(hex: string, themeMode: 'dark' | 'light' | 's
     (themeMode === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
 
   const [r, g, b] = rgb;
-  // Ensure legible saturation/luminance on dark surfaces while preserving exact Windows hue on light surfaces
-  const primary = isDark ? mixRgb(rgb, [255, 255, 255], 0.22) : rgb;
+  // Ensure legible saturation/luminance on dark surfaces and WCAG AA contrast on nav/status pills
+  const primary = isDark ? mixRgb(rgb, [255, 255, 255], 0.28) : rgb;
   const hover = isDark ? mixRgb(primary, [255, 255, 255], 0.16) : mixRgb(primary, [0, 0, 0], 0.12);
   const active = isDark ? mixRgb(primary, [0, 0, 0], 0.14) : mixRgb(primary, [0, 0, 0], 0.22);
-  const luminance = (0.299 * primary[0] + 0.587 * primary[1] + 0.114 * primary[2]) / 255;
-  const contrast = luminance > 0.56 ? '#0B0D14' : '#FFFFFF';
-  const subtle = `rgba(${clampByte(r)}, ${clampByte(g)}, ${clampByte(b)}, ${isDark ? 0.2 : 0.12})`;
-  const navBg = `rgba(${clampByte(r)}, ${clampByte(g)}, ${clampByte(b)}, ${isDark ? 0.24 : 0.14})`;
-  const navFgRgb = isDark ? primary : mixRgb(rgb, [0, 0, 0], 0.22);
+  const contrastRgb: [number, number, number] =
+    contrastRatio(primary, [255, 255, 255]) >= contrastRatio(primary, [11, 13, 20])
+      ? [255, 255, 255]
+      : [11, 13, 20];
+  const contrast = rgbToHex(contrastRgb[0], contrastRgb[1], contrastRgb[2]);
+  const subtleAlpha = isDark ? 0.2 : 0.12;
+  const navAlpha = isDark ? 0.24 : 0.14;
+  const subtle = `rgba(${clampByte(r)}, ${clampByte(g)}, ${clampByte(b)}, ${subtleAlpha})`;
+  const navBg = `rgba(${clampByte(r)}, ${clampByte(g)}, ${clampByte(b)}, ${navAlpha})`;
+  const surfaceRgb: [number, number, number] = isDark ? [21, 23, 27] : [255, 255, 255];
+  const navBgComposite = mixRgb(surfaceRgb, rgb, navAlpha);
+  const navFgBase = isDark ? mixRgb(rgb, [255, 255, 255], 0.48) : mixRgb(rgb, [0, 0, 0], 0.22);
+  const navFgRgb = ensureAccessibleFg(navFgBase, navBgComposite, isDark, 5.2);
 
   const primaryHex = rgbToHex(primary[0], primary[1], primary[2]);
   const navFgHex = rgbToHex(navFgRgb[0], navFgRgb[1], navFgRgb[2]);
@@ -456,12 +497,17 @@ export function AppShell() {
   const isSidebarNav = sidebarIndex >= 0;
   const activeIndex = isSidebarNav ? sidebarIndex : 0;
   const currentNavConfig = NAV_ITEMS[activeIndex] ?? NAV_ITEMS[0]!;
-  const currentSubtitle =
-    activeNav === 'showcase'
-      ? t.app.subtitleShowcase
-      : activeNav === 'tools'
-        ? t.app.subtitleTools
-        : t.app[currentNavConfig.subtitleKey];
+  const currentSubtitle = miniArchivePath
+    ? t.app.subtitleBrowse
+    : quickCompressTask
+      ? t.app.subtitleCreate
+      : batchExtractTask
+        ? t.app.subtitleExtract
+        : activeNav === 'showcase'
+          ? t.app.subtitleShowcase
+          : activeNav === 'tools'
+            ? t.app.subtitleTools
+            : t.app[currentNavConfig.subtitleKey];
 
   const commands: CommandItem[] = useMemo(
     () => [
