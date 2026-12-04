@@ -9,5 +9,8 @@ pub use crypto::{
     decrypt_bytes_aes256, decrypt_cascade_vault, derive_key_argon2id, encrypt_bytes_aes256,
     encrypt_cascade_vault,
 };
-pub use path_guard::{resolve_safe_destination, sanitize_entry_path, validate_symlink_target};
+pub use path_guard::{
+    resolve_safe_destination, resolve_safe_destination_cached, sanitize_entry_path,
+    validate_symlink_target,
+};
 pub use secret::SecretString;

@@ -23,6 +23,7 @@ import {
 import {
   cancelJob,
   extractArchiveJob,
+  extractArchiveJobAndWait,
   listArchive,
   pauseJob,
   resumeJob,
@@ -277,7 +278,7 @@ export function ExtractView({
         }
 
         try {
-          await extractArchiveJob(
+          const { terminalEvent } = await extractArchiveJobAndWait(
             {
               archivePath: itemPath,
               outputDir: perTargetDir,
@@ -298,12 +299,25 @@ export function ExtractView({
               upsertEvent(ev);
               if (ev.status === 'completed') {
                 setBatchStatus((prev) => ({ ...prev, [itemPath]: 'done' }));
-              } else if (ev.status === 'failed') {
+                if (ev.outputPath) {
+                  lastDir = ev.outputPath;
+                }
+              } else if (ev.status === 'failed' || ev.status === 'cancelled') {
                 setBatchStatus((prev) => ({ ...prev, [itemPath]: 'failed' }));
               }
+            },
+            (jobId) => {
+              setActiveJobId(jobId);
             }
           );
-          completedCount += 1;
+          if (terminalEvent.status === 'completed') {
+            completedCount += 1;
+          } else if (terminalEvent.status === 'failed' && terminalEvent.error) {
+            const loc = localizeError(terminalEvent.error, locale);
+            setJobError(loc);
+          } else if (terminalEvent.status === 'cancelled') {
+            break;
+          }
         } catch (err) {
           setBatchStatus((prev) => ({ ...prev, [itemPath]: 'failed' }));
           const loc = localizeError(err, locale);
@@ -311,12 +325,18 @@ export function ExtractView({
         }
       }
 
-      setDoneDir(lastDir);
-      pushToast({
-        tone: 'success',
-        title: t.extract.doneTitle,
-        description: `${completedCount}/${batchArchives.length} arsip`,
-      });
+      setActiveJobId(null);
+      if (completedCount > 0) {
+        setDoneDir(lastDir);
+        if (openFolderAfter) {
+          void revealInExplorer(lastDir);
+        }
+        pushToast({
+          tone: 'success',
+          title: t.extract.doneTitle,
+          description: `${completedCount}/${batchArchives.length} arsip`,
+        });
+      }
       return;
     }
 

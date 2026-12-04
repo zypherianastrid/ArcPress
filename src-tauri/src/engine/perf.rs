@@ -111,6 +111,34 @@ pub fn resolve_worker_threads(requested: u32) -> usize {
     }
 }
 
+/// Computes optimal worker count for small-file tree extraction (`avg < 64 KiB`, `>= 128 entries`).
+/// Capping at 4 threads (`<= 50%` of cores on >=8-CPU systems) avoids NTFS MFT lock contention and
+/// Windows Defender scan storms while keeping half the CPU headroom free for DWM and UI responsiveness.
+pub fn resolve_small_file_extract_workers(logical_cpus: usize) -> usize {
+    if logical_cpus <= 1 {
+        1
+    } else {
+        (logical_cpus / 2).clamp(2, 4)
+    }
+}
+
+/// Lowers the current worker thread priority on Windows (`THREAD_PRIORITY_BELOW_NORMAL`) so heavy
+/// background compression/extraction never starves DWM, WebView2 UI, Explorer, or user input.
+#[cfg(target_os = "windows")]
+pub fn set_background_worker_priority() {
+    extern "system" {
+        fn GetCurrentThread() -> *mut std::ffi::c_void;
+        fn SetThreadPriority(hThread: *mut std::ffi::c_void, nPriority: i32) -> i32;
+    }
+    const THREAD_PRIORITY_BELOW_NORMAL: i32 = -1;
+    unsafe {
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn set_background_worker_priority() {}
+
 /// Inspects Windows storage seek penalty via `CreateFileW` + `IOCTL_STORAGE_QUERY_PROPERTY`?
 /// Uses safe Win32 drive metadata heuristic when accessible, defaulting cleanly to SSD-friendly tuning.
 #[cfg(target_os = "windows")]
@@ -389,5 +417,14 @@ mod tests {
         }
         let b2 = pool.acquire();
         assert_eq!(b2.len(), 4096);
+    }
+
+    #[test]
+    fn caps_small_file_extract_workers_to_preserve_os_headroom() {
+        assert_eq!(resolve_small_file_extract_workers(1), 1);
+        assert_eq!(resolve_small_file_extract_workers(2), 2);
+        assert_eq!(resolve_small_file_extract_workers(4), 2);
+        assert_eq!(resolve_small_file_extract_workers(8), 4);
+        assert_eq!(resolve_small_file_extract_workers(16), 4);
     }
 }

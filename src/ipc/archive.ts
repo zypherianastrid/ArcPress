@@ -96,6 +96,32 @@ export async function extractArchiveJob(
   });
 }
 
+/**
+ * Submits an extraction job and resolves with `{ jobId, terminalEvent }` only once the job
+ * reaches a terminal state (`completed`, `failed`, or `cancelled`), preventing batch floods.
+ */
+export async function extractArchiveJobAndWait(
+  options: ExtractArchiveOptions,
+  onEvent: (event: JobProgressEvent) => void,
+  onJobId?: (jobId: string) => void
+): Promise<{ jobId: string; terminalEvent: JobProgressEvent }> {
+  let resolveTerminal!: (ev: JobProgressEvent) => void;
+  const terminalPromise = new Promise<JobProgressEvent>((resolve) => {
+    resolveTerminal = resolve;
+  });
+
+  const jobId = await extractArchiveJob(options, (ev) => {
+    onEvent(ev);
+    if (ev.status === 'completed' || ev.status === 'failed' || ev.status === 'cancelled') {
+      resolveTerminal(ev);
+    }
+  });
+  onJobId?.(jobId);
+
+  const terminalEvent = await terminalPromise;
+  return { jobId, terminalEvent };
+}
+
 export async function testArchiveJob(
   archivePath: string,
   onEvent: (event: JobProgressEvent) => void,

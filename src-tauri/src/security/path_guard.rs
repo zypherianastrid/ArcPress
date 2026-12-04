@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 
 use crate::error::ArchiveError;
@@ -65,37 +66,38 @@ pub fn sanitize_entry_path(raw: &str) -> Result<PathBuf, ArchiveError> {
     Ok(clean)
 }
 
-/// Resolves a sanitized relative entry path under `dest_root`, rejecting any existing
-/// symlink component along the destination hierarchy so extraction cannot write outside `dest_root`.
-pub fn resolve_safe_destination(dest_root: &Path, relative: &Path) -> Result<PathBuf, ArchiveError> {
+fn resolve_safe_destination_impl(
+    dest_root: &Path,
+    relative: &Path,
+    mut verified_dirs: Option<&mut HashSet<PathBuf>>,
+) -> Result<PathBuf, ArchiveError> {
     if relative.is_absolute() {
         return Err(ArchiveError::PathTraversal(
             relative.to_string_lossy().into_owned(),
         ));
     }
 
-    // [OPTIMASI-01] Verify dest_root itself is not a symlink pointing outside intended workspace
-    if let Ok(root_meta) = std::fs::symlink_metadata(dest_root) {
-        if root_meta.file_type().is_symlink() {
-            return Err(ArchiveError::SymlinkBlocked(
-                dest_root.to_string_lossy().into_owned(),
-            ));
+    let root_cached = verified_dirs
+        .as_deref()
+        .is_some_and(|cache| cache.contains(dest_root));
+    if !root_cached {
+        // [OPTIMASI-01] Verify dest_root itself is not a symlink pointing outside intended workspace
+        if let Ok(root_meta) = std::fs::symlink_metadata(dest_root) {
+            if root_meta.file_type().is_symlink() {
+                return Err(ArchiveError::SymlinkBlocked(
+                    dest_root.to_string_lossy().into_owned(),
+                ));
+            }
+        }
+        if let Some(cache) = verified_dirs.as_deref_mut() {
+            cache.insert(dest_root.to_path_buf());
         }
     }
 
-    let mut current = dest_root.to_path_buf();
+    let mut normal_parts = Vec::new();
     for component in relative.components() {
         match component {
-            Component::Normal(part) => {
-                current.push(part);
-                if let Ok(meta) = std::fs::symlink_metadata(&current) {
-                    if meta.file_type().is_symlink() {
-                        return Err(ArchiveError::SymlinkBlocked(
-                            current.to_string_lossy().into_owned(),
-                        ));
-                    }
-                }
-            }
+            Component::Normal(part) => normal_parts.push(part),
             Component::CurDir => {}
             Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
                 return Err(ArchiveError::PathTraversal(
@@ -105,7 +107,48 @@ pub fn resolve_safe_destination(dest_root: &Path, relative: &Path) -> Result<Pat
         }
     }
 
+    let mut current = dest_root.to_path_buf();
+    for (idx, part) in normal_parts.iter().enumerate() {
+        current.push(part);
+        let is_last = idx + 1 == normal_parts.len();
+        if !is_last
+            && verified_dirs
+                .as_deref()
+                .is_some_and(|cache| cache.contains(&current))
+        {
+            continue;
+        }
+        if let Ok(meta) = std::fs::symlink_metadata(&current) {
+            if meta.file_type().is_symlink() {
+                return Err(ArchiveError::SymlinkBlocked(
+                    current.to_string_lossy().into_owned(),
+                ));
+            }
+        }
+        if !is_last {
+            if let Some(cache) = verified_dirs.as_deref_mut() {
+                cache.insert(current.clone());
+            }
+        }
+    }
+
     Ok(current)
+}
+
+/// Resolves a sanitized relative entry path under `dest_root`, rejecting any existing
+/// symlink component along the destination hierarchy so extraction cannot write outside `dest_root`.
+pub fn resolve_safe_destination(dest_root: &Path, relative: &Path) -> Result<PathBuf, ArchiveError> {
+    resolve_safe_destination_impl(dest_root, relative, None)
+}
+
+/// Resolves a sanitized relative entry path under `dest_root` while caching verified ancestor
+/// directories so multi-thousand-entry archives avoid redundant `symlink_metadata` syscalls.
+pub fn resolve_safe_destination_cached(
+    dest_root: &Path,
+    relative: &Path,
+    verified_dirs: &mut HashSet<PathBuf>,
+) -> Result<PathBuf, ArchiveError> {
+    resolve_safe_destination_impl(dest_root, relative, Some(verified_dirs))
 }
 
 /// Checks whether a symlink entry's link target stays strictly inside `dest_root`.
@@ -222,5 +265,21 @@ mod tests {
                 "Expected Windows unsafe path {bad:?} to be rejected"
             );
         }
+    }
+
+    #[test]
+    fn cached_destination_resolver_matches_and_caches_verified_parents() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let dest = tmp.path();
+        std::fs::create_dir_all(dest.join("a/b")).unwrap();
+        let mut cache = std::collections::HashSet::new();
+
+        let p1 = resolve_safe_destination_cached(dest, Path::new("a/b/one.txt"), &mut cache).unwrap();
+        let p2 = resolve_safe_destination_cached(dest, Path::new("a/b/two.txt"), &mut cache).unwrap();
+        assert_eq!(p1, dest.join("a/b/one.txt"));
+        assert_eq!(p2, dest.join("a/b/two.txt"));
+        assert!(cache.contains(&dest.join("a")));
+        assert!(cache.contains(&dest.join("a/b")));
+        assert!(resolve_safe_destination_cached(dest, Path::new("../escape.txt"), &mut cache).is_err());
     }
 }

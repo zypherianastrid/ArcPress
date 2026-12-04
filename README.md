@@ -15,7 +15,7 @@
 
 <p align="center">
   <a href="https://github.com/zypherianastrid/ArchivePeak/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v1.2.0%20Windows%20x64-0067C0?style=for-the-badge&logo=windows" alt="Download Windows x64 Setup v1.2.0" />
+    <img src="https://img.shields.io/badge/Release-v1.2.1%20Windows%20x64-0067C0?style=for-the-badge&logo=windows" alt="Download Windows x64 Setup v1.2.1" />
   </a>
   <img src="https://img.shields.io/badge/Tauri-v2-24C8D8?style=for-the-badge&logo=tauri" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Rust-Native%20Engine-DEA584?style=for-the-badge&logo=rust" alt="Rust Core" />
@@ -28,7 +28,11 @@
 
 **ArchivePeak** is a fast, native desktop archive manager designed for Windows x64. All archive I/O, compression, decompression, cryptography, checksums, and GPU acceleration run in a native Rust core while keeping the React UI responsive and decoupled via Tauri IPC.
 
-### Key Highlights (v1.2.0)
+### Key Highlights (v1.2.1)
+
+- **Smooth Small-File Batch Extraction & Zero OS Freeze (v1.2.1)**:
+  - **Sequential Batch Extraction**: Multi-archive batch extraction (`BatchExtractView` & `ExtractView`) now processes archives sequentially and awaits true completion, preventing concurrent thread/disk floods.
+  - **OS-Friendly Worker Throttling & Priority**: Small-file trees (`>= 128` entries, `< 64 KiB` avg) cap extraction workers (`2–4` threads), run at `THREAD_PRIORITY_BELOW_NORMAL`, skip redundant GPU driver probing during ZIP extraction, and cache verified parent directories (`resolve_safe_destination_cached`), keeping Windows DWM, Explorer, and UI responsive (`2.13x` faster `2,000 Small Files` extract: **498.4 ms**).
 
 - **Clean Light-Shell UI Redesign & Automatic Windows DWM Accent**:
   - Redesigned interface around soft-slate surfaces (`#F6F7F9`), crisp white cards (`16px`–`20px` radius), pill segmented controls & navigation, unified `48px` titlebar with centered Command Palette trigger, and live **Automatic Windows Accent** synchronization from your Windows wallpaper/DWM (`#2A6F97` steel-blue fallback).
@@ -135,16 +139,16 @@ Measured in offline Release mode (`opt-level = 3`, `lto = "fat"`, `codegen-units
 | **ZIP Mixed 48 MiB (Smart Auto-Store)** | 1450.2 ms (33.1 MB/s) | **136.7 ms (351.2 MB/s)** | **10.61x** | 89.4 ms (537.0 MB/s) | **65.1 ms (737.0 MB/s)** | **1.37x** |
 | **TAR.ZST Auto 32 MiB** | 515.4 ms (62.1 MB/s) | **140.4 ms (228.0 MB/s)** | **3.67x** | 58.7 ms (545.5 MB/s) | **58.2 ms (549.9 MB/s)** | **1.01x** |
 | **TAR.GZ 32 MiB** | 450.8 ms (71.0 MB/s) | **198.6 ms (161.1 MB/s)** | **2.27x** | 65.9 ms (485.8 MB/s) | **56.4 ms (567.6 MB/s)** | **1.17x** |
-| **ZIP 2,000 Small Files** | 547.5 ms | **302.0 ms** | **1.81x** | 3174.3 ms | **1062.8 ms** | **2.99x** |
+| **ZIP 2,000 Small Files** | 547.5 ms | **302.0 ms** | **1.81x** | 3174.3 ms | **498.4 ms** | **6.37x** |
 | **7-Algorithm Checksum 32 MiB** | 418.2 ms (76.5 MB/s) | **281.9 ms (113.5 MB/s)** | **1.48x** | — | — | — |
 
 ---
 
 ## Installation (Windows 64-bit)
 
-Download the latest packaged 64-bit NSIS installer (with custom ArchivePeak branding & automatic Explorer context menu registration) from [**GitHub Releases (`v1.2.0`)**](https://github.com/zypherianastrid/ArchivePeak/releases/tag/v1.2.0):
+Download the latest packaged 64-bit NSIS installer (with custom ArchivePeak branding & automatic Explorer context menu registration) from [**GitHub Releases (`v1.2.1`)**](https://github.com/zypherianastrid/ArchivePeak/releases/tag/v1.2.1):
 
-- **`ArchivePeak_1.2.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
+- **`ArchivePeak_1.2.1_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
 
 > Optional GPU Codec Note: CUDA Driver &amp; OpenCL hardware detection, GPU entropy pre-screening/benchmarking, and VRAM budgeting work out of the box when compatible GPU drivers are installed. Full GPU lossless LZ4/Zstd/Deflate stream compression activates automatically if NVIDIA's redistributable `nvcomp64*.dll` is placed beside `archivepeak.exe` or in `%CUDA_PATH%\bin`; otherwise ArchivePeak seamlessly runs its `zlib-rs` AVX2 SIMD + `zstdmt` CPU fallback.
 

@@ -11,7 +11,7 @@
   <Identity
     Name="ArchivePeak.ShellExtension"
     Publisher="CN=ArchivePeak"
-    Version="1.2.0.0" />
+    Version="1.2.1.0" />
 
   <Properties>
     <DisplayName>ArchivePeak Shell Extension</DisplayName>

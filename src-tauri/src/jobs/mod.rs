@@ -471,6 +471,7 @@ impl JobManager {
         max_conc: Arc<AtomicUsize>,
         mut current: PendingJob,
     ) {
+        crate::engine::perf::set_background_worker_priority();
         loop {
             let now = Instant::now();
             let state_inner = Arc::clone(&manager_inner);

@@ -26,7 +26,7 @@ use crate::engine::{
 use crate::error::ArchiveError;
 use crate::jobs::JobContext;
 use crate::security::{
-    resolve_safe_destination, sanitize_entry_path, AtomicBombGuard, BombGuard, SecretString,
+    resolve_safe_destination_cached, sanitize_entry_path, AtomicBombGuard, BombGuard, SecretString,
     SecurityLimits,
 };
 
@@ -555,7 +555,47 @@ impl ArchiveFormat for ZipEngine {
             opts.smart_extract,
             opts.eliminate_dup_root,
         );
-        let dest_is_fresh_empty = fs::symlink_metadata(&dest_root).is_err();
+        let mut dest_is_fresh_empty = fs::symlink_metadata(&dest_root).is_err();
+        if !dest_is_fresh_empty && strip_root.is_none() && !raw_paths.is_empty() {
+            let mut single_root: Option<&str> = None;
+            let mut has_single_folder_root = true;
+            for raw in &raw_paths {
+                let trimmed = raw.trim_start_matches(['/', '\\']).trim_end_matches(['/', '\\']);
+                if trimmed.is_empty() {
+                    continue;
+                }
+                let Some((first, _rest)) = trimmed.split_once(['/', '\\']) else {
+                    if !raw.ends_with('/') && !raw.ends_with('\\') {
+                        has_single_folder_root = false;
+                        break;
+                    }
+                    if let Some(prev) = single_root {
+                        if !prev.eq_ignore_ascii_case(trimmed) {
+                            has_single_folder_root = false;
+                            break;
+                        }
+                    } else {
+                        single_root = Some(trimmed);
+                    }
+                    continue;
+                };
+                if let Some(prev) = single_root {
+                    if !prev.eq_ignore_ascii_case(first) {
+                        has_single_folder_root = false;
+                        break;
+                    }
+                } else {
+                    single_root = Some(first);
+                }
+            }
+            if has_single_folder_root {
+                if let Some(root_name) = single_root {
+                    if fs::symlink_metadata(dest_root.join(root_name)).is_err() {
+                        dest_is_fresh_empty = true;
+                    }
+                }
+            }
+        }
         fs::create_dir_all(&dest_root)?;
 
         struct PlannedZipFile {
@@ -568,6 +608,7 @@ impl ArchiveFormat for ZipEngine {
         let mut dir_cache = DirCache::default();
         let _ = dir_cache.ensure_dir(&dest_root);
 
+        let mut verified_dirs = HashSet::<PathBuf>::with_capacity((raw_paths.len() / 8).max(64));
         let mut dirs_to_create = BTreeSet::<PathBuf>::new();
         let mut file_tasks = Vec::<PlannedZipFile>::with_capacity(raw_paths.len());
         let mut seen_targets = HashSet::<PathBuf>::with_capacity(raw_paths.len());
@@ -576,6 +617,9 @@ impl ArchiveFormat for ZipEngine {
 
         for (index, raw_name) in raw_paths.iter().enumerate() {
             ctx.check_point()?;
+            if (index & 0x7FF) == 0 {
+                ctx.report_progress(0, total_declared, Some(raw_name));
+            }
             let clean_rel = sanitize_entry_path(raw_name)?;
             let rel_str = path_to_forward_slash(&clean_rel);
 
@@ -596,7 +640,8 @@ impl ArchiveFormat for ZipEngine {
                 clean_rel
             };
 
-            let safe_target = resolve_safe_destination(&dest_root, &adjusted_rel)?;
+            let safe_target =
+                resolve_safe_destination_cached(&dest_root, &adjusted_rel, &mut verified_dirs)?;
             if raw_name.ends_with('/') || raw_name.ends_with('\\') {
                 guard.record_entry()?;
                 dirs_to_create.insert(safe_target);
@@ -624,20 +669,26 @@ impl ArchiveFormat for ZipEngine {
             dir_cache.ensure_dir(dir)?;
         }
 
-        let gpu_policy = crate::engine::gpu::get_active_gpu_policy();
-        let gpu_report = crate::engine::gpu::cached_gpu_capabilities();
-        let exec_plan = crate::engine::gpu::plan_extraction_execution(
-            ArchiveFormatKind::Zip,
-            archive_bytes,
-            raw_paths.len(),
-            &gpu_policy,
-            gpu_report,
-        );
+        let logical_cpus = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(4)
+            .max(1);
+        let avg_entry_bytes = if raw_paths.is_empty() {
+            archive_bytes
+        } else {
+            archive_bytes / (raw_paths.len() as u64)
+        };
+        let small_file_tree_io_bound = raw_paths.len() >= 128 && avg_entry_bytes < 64 * 1024;
+        let worker_budget = if small_file_tree_io_bound {
+            perf::resolve_small_file_extract_workers(logical_cpus)
+        } else {
+            perf::resolve_worker_threads(0)
+        };
 
         let processed_atomic = AtomicU64::new(0);
         let extracted_atomic = AtomicUsize::new(dir_entries_count);
         let can_parallel =
-            file_tasks.len() >= 16 && exec_plan.worker_threads > 1 && !has_duplicate_paths;
+            file_tasks.len() >= 16 && worker_budget > 1 && !has_duplicate_paths;
 
         let extract_one = |archive: &mut ZipArchive<SharedPathReader>,
                            task: &PlannedZipFile,
@@ -698,7 +749,7 @@ impl ArchiveFormat for ZipEngine {
         };
 
         if can_parallel {
-            let workers = exec_plan.worker_threads.min(file_tasks.len()).max(1);
+            let workers = worker_budget.min(file_tasks.len()).max(1);
             let chunk_size = file_tasks.len().div_ceil(workers);
             let abort_flag = AtomicBool::new(false);
             let first_err: parking_lot::Mutex<Option<ArchiveError>> = parking_lot::Mutex::new(None);
@@ -709,6 +760,7 @@ impl ArchiveFormat for ZipEngine {
                     let abort_ref = &abort_flag;
                     let err_ref = &first_err;
                     scope.spawn(move || {
+                        perf::set_background_worker_priority();
                         let mut buf = vec![0u8; 256 * 1024];
                         for task in chunk {
                             if abort_ref.load(Ordering::Acquire) {

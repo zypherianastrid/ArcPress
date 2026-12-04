@@ -15,7 +15,7 @@
 
 <p align="center">
   <a href="https://github.com/zypherianastrid/ArchivePeak/releases/latest">
-    <img src="https://img.shields.io/badge/Rilis-v1.2.0%20Windows%20x64-0067C0?style=for-the-badge&logo=windows" alt="Unduh Installer Windows x64 v1.2.0" />
+    <img src="https://img.shields.io/badge/Rilis-v1.2.1%20Windows%20x64-0067C0?style=for-the-badge&logo=windows" alt="Unduh Installer Windows x64 v1.2.1" />
   </a>
   <img src="https://img.shields.io/badge/Tauri-v2-24C8D8?style=for-the-badge&logo=tauri" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Rust-Engine%20Native-DEA584?style=for-the-badge&logo=rust" alt="Rust Core" />
@@ -28,7 +28,11 @@
 
 **ArchivePeak** adalah software pengelola arsip desktop untuk Windows x64 yang dirancang untuk kecepatan tinggi dan UI tetap responsif pada file besar. Seluruh proses I/O file, kompresi, ekstraksi, kriptografi, checksum, serta komputasi GPU berjalan di backend native Rust, sedangkan antarmuka React + TypeScript berkomunikasi secara asinkron melalui Tauri IPC.
 
-### Fitur Utama (v1.2.0)
+### Fitur Utama (v1.2.1)
+
+- **Ekstraksi Batch File Kecil Mulus & Bebas Freeze Windows (v1.2.1)**:
+  - **Ekstraksi Batch Berurutan**: Ekstraksi multi-arsip (`BatchExtractView` & `ExtractView`) kini berjalan satu per satu secara berurutan hingga tuntas, mencegah lonjakan thread dan antrean disk bersamaan.
+  - **Pembatasan Thread & Prioritas Ramah OS**: Pohon file kecil (`>= 128` entri, rata-rata `< 64 KiB`) membatasi worker (`2–4` thread) pada `THREAD_PRIORITY_BELOW_NORMAL`, melewatkan probe driver GPU saat ekstrak ZIP, dan meng-cache verifikasi direktori induk (`resolve_safe_destination_cached`) sehingga DWM, Explorer, dan UI tetap responsif (`498.4 ms` untuk `2,000 File Kecil` / **6.37x** lebih cepat dari baseline).
 
 - **Redesign Antarmuka Light-Shell Modern & Warna Aksen Windows Dinamis**:
   - Desain antarmuka baru dengan latar *soft-slate* (`#F6F7F9`), kartu putih beradius halus (`16px`–`20px`), tombol dan kontrol segmen berbentuk pill, bilah judul `48px` dengan pemicu *Command Palette*, serta sinkronisasi **Warna Aksen Windows Otomatis** mengikuti warna wallpaper/DWM (`#2A6F97` *steel-blue* sebagai fallback).
@@ -132,16 +136,16 @@ Diukur pada build Release (`opt-level = 3`, `lto = "fat"`, `codegen-units = 1`) 
 | **ZIP Mixed 48 MiB (Smart Auto-Store)** | 1450.2 ms (33.1 MB/s) | **136.7 ms (351.2 MB/s)** | **10.61x** | 89.4 ms (537.0 MB/s) | **65.1 ms (737.0 MB/s)** | **1.37x** |
 | **TAR.ZST Auto 32 MiB** | 515.4 ms (62.1 MB/s) | **140.4 ms (228.0 MB/s)** | **3.67x** | 58.7 ms (545.5 MB/s) | **58.2 ms (549.9 MB/s)** | **1.01x** |
 | **TAR.GZ 32 MiB** | 450.8 ms (71.0 MB/s) | **198.6 ms (161.1 MB/s)** | **2.27x** | 65.9 ms (485.8 MB/s) | **56.4 ms (567.6 MB/s)** | **1.17x** |
-| **ZIP 2,000 File Kecil** | 547.5 ms | **302.0 ms** | **1.81x** | 3174.3 ms | **1062.8 ms** | **2.99x** |
+| **ZIP 2,000 File Kecil** | 547.5 ms | **302.0 ms** | **1.81x** | 3174.3 ms | **498.4 ms** | **6.37x** |
 | **Checksum 7-Algoritma 32 MiB** | 418.2 ms (76.5 MB/s) | **281.9 ms (113.5 MB/s)** | **1.48x** | — | — | — |
 
 ---
 
 ## Unduh Installer (Windows 64-bit)
 
-Unduh installer resmi 64-bit (NSIS) berikon ArchivePeak beserta registrasi menu klik-kanan Explorer dari [**GitHub Releases (`v1.2.0`)**](https://github.com/zypherianastrid/ArchivePeak/releases/tag/v1.2.0):
+Unduh installer resmi 64-bit (NSIS) berikon ArchivePeak beserta registrasi menu klik-kanan Explorer dari [**GitHub Releases (`v1.2.1`)**](https://github.com/zypherianastrid/ArchivePeak/releases/tag/v1.2.1):
 
-- **`ArchivePeak_1.2.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
+- **`ArchivePeak_1.2.1_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
 
 > Catatan Akselerasi GPU: Deteksi CUDA Driver &amp; OpenCL, pre-screening/benchmark entropi di GPU, dan manajemen batas VRAM berjalan otomatis pada GPU yang mendukung. Kompresi stream lossless penuh di GPU via NVIDIA nvCOMP aktif otomatis apabila `nvcomp64*.dll` diletakkan di sebelah `archivepeak.exe` atau di `%CUDA_PATH%\bin`; bila belum terpasang, ArchivePeak beralih mulus ke CPU SIMD (`zlib-rs` AVX2 + `zstdmt`).
 
@@ -158,7 +162,7 @@ cd src-tauri\shell-ext
 cargo build --release
 cd ..\..
 
-# 3. Jalankan seluruh uji backend Rust (103 test)
+# 3. Jalankan seluruh uji backend Rust (105 test)
 cd src-tauri
 cargo test --lib
 cd ..

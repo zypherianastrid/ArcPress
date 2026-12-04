@@ -997,23 +997,29 @@ pub fn plan_extraction_execution(
         report,
     );
 
+    let small_workers = crate::engine::perf::resolve_small_file_extract_workers(logical_cpus);
+
     if policy.mode == ProcessingEngineMode::CpuOnly {
         return ExtractionExecutionPlan {
             decision,
-            worker_threads: cpu_workers,
+            worker_threads: if small_file_tree_io_bound {
+                small_workers
+            } else {
+                cpu_workers
+            },
             small_file_tree_io_bound,
         };
     }
 
     // Small-file trees (e.g. source repos with tens of thousands of ~4 KiB files) spend ~95% of time
-    // in NTFS metadata & real-time AV scanning rather than Deflate math. Match logical core count
-    // without over-subscribing NTFS directory locks.
+    // in NTFS metadata & real-time AV scanning rather than Deflate math. Cap workers to preserve CPU
+    // headroom for Windows Defender, DWM, and UI responsiveness without NTFS lock contention.
     let worker_threads = if small_file_tree_io_bound {
         decision.use_gpu_codec = false;
         decision.use_gpu_prescreen = false;
         decision.selected_backend = GpuBackendKind::CpuFallback;
-        decision.reason = "Small-file tree detected (avg <64 KiB/file): NTFS & AV I/O-bound, using parallel multi-core CPU extraction (GPU PCIe offload skipped)".into();
-        logical_cpus.clamp(cpu_workers, 12)
+        decision.reason = "Small-file tree detected (avg <64 KiB/file): NTFS & AV I/O-bound, using throttled multi-core CPU extraction to keep OS responsive".into();
+        small_workers
     } else {
         cpu_workers
     };
@@ -1102,5 +1108,10 @@ mod tests {
         assert!(!hybrid_small_tree.decision.use_gpu_codec);
         assert!(hybrid_small_tree.small_file_tree_io_bound);
         assert!(hybrid_small_tree.worker_threads >= cpu_plan.worker_threads);
+        assert!(
+            hybrid_small_tree.worker_threads <= 4,
+            "Small-file tree extraction must cap worker threads (got {}) to avoid NTFS/AV starvation",
+            hybrid_small_tree.worker_threads
+        );
     }
 }

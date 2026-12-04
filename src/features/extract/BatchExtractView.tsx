@@ -10,7 +10,7 @@ import {
   Text,
   useToastStore,
 } from '@/ui';
-import { extractArchiveJob } from '@/ipc/archive';
+import { extractArchiveJobAndWait } from '@/ipc/archive';
 import { revealInExplorer } from '@/ipc/system';
 import { localizeError } from '@/i18n/errors';
 import { useT } from '@/i18n/strings';
@@ -48,21 +48,144 @@ export function BatchExtractView({
   const jobsMap = useJobStore((s) => s.jobs);
 
   const [itemsMap, setItemsMap] = useState<Record<string, BatchExtractItem>>({});
-  const startedKeysRef = useRef<Set<string>>(new Set());
+  const enqueuedKeysRef = useRef<Set<string>>(new Set());
+  const pendingQueueRef = useRef<Array<{ key: string; archivePath: string; outputDir: string }>>([]);
+  const drainingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const latestOptsRef = useRef({
+    defaultConflictPolicy,
+    eliminateDupRootDefault,
+    preserveZoneIdDefault,
+    locale,
+    upsertEvent,
+    pushToast,
+  });
+  latestOptsRef.current = {
+    defaultConflictPolicy,
+    eliminateDupRootDefault,
+    preserveZoneIdDefault,
+    locale,
+    upsertEvent,
+    pushToast,
+  };
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (paths.length === 0) return;
 
+    const drainQueue = async () => {
+      if (drainingRef.current) return;
+      drainingRef.current = true;
+      try {
+        while (mountedRef.current && pendingQueueRef.current.length > 0) {
+          const next = pendingQueueRef.current.shift()!;
+          const opts = latestOptsRef.current;
+          try {
+            const { terminalEvent } = await extractArchiveJobAndWait(
+              {
+                archivePath: next.archivePath,
+                outputDir: next.outputDir,
+                selectedEntries: null,
+                conflictPolicy: opts.defaultConflictPolicy,
+                preserveTimestamps: true,
+                limits: {
+                  maxEntries: 100_000,
+                  maxTotalUncompressedBytes: 16 * 1024 * 1024 * 1024,
+                  maxCompressionRatio: 100,
+                },
+                password: null,
+                smartExtract: mode === 'smart',
+                eliminateDupRoot: opts.eliminateDupRootDefault,
+                preserveZoneId: opts.preserveZoneIdDefault,
+              },
+              (ev) => {
+                if (!mountedRef.current) return;
+                opts.upsertEvent(ev);
+                if (ev.status === 'completed') {
+                  const finalDir = ev.outputPath ?? next.outputDir;
+                  setItemsMap((prev) => ({
+                    ...prev,
+                    [next.key]: {
+                      ...(prev[next.key] ?? {
+                        archivePath: next.archivePath,
+                        outputDir: next.outputDir,
+                        jobId: ev.jobId,
+                        error: null,
+                      }),
+                      doneDir: finalDir,
+                    },
+                  }));
+                } else if ((ev.status === 'failed' || ev.status === 'cancelled') && ev.error) {
+                  const loc = localizeError(ev.error, opts.locale);
+                  setItemsMap((prev) => ({
+                    ...prev,
+                    [next.key]: {
+                      ...(prev[next.key] ?? {
+                        archivePath: next.archivePath,
+                        outputDir: next.outputDir,
+                        jobId: ev.jobId,
+                        doneDir: null,
+                      }),
+                      error: loc,
+                    },
+                  }));
+                }
+              },
+              (jobId) => {
+                if (!mountedRef.current) return;
+                setItemsMap((prev) => ({
+                  ...prev,
+                  [next.key]: {
+                    ...(prev[next.key] ?? {
+                      archivePath: next.archivePath,
+                      outputDir: next.outputDir,
+                      doneDir: null,
+                      error: null,
+                    }),
+                    jobId,
+                  },
+                }));
+              }
+            );
+            if (terminalEvent.status === 'failed' && terminalEvent.error) {
+              const loc = localizeError(terminalEvent.error, opts.locale);
+              opts.pushToast({ tone: 'danger', title: loc.title, description: loc.description });
+            }
+          } catch (err) {
+            if (!mountedRef.current) break;
+            const loc = localizeError(err, opts.locale);
+            setItemsMap((prev) => ({
+              ...prev,
+              [next.key]: {
+                ...(prev[next.key] ?? {
+                  archivePath: next.archivePath,
+                  outputDir: next.outputDir,
+                  jobId: null,
+                  doneDir: null,
+                }),
+                error: loc,
+              },
+            }));
+            opts.pushToast({ tone: 'danger', title: loc.title, description: loc.description });
+          }
+        }
+      } finally {
+        drainingRef.current = false;
+      }
+    };
+
     paths.forEach((archivePath, idx) => {
       const key = `${mode}:${archivePath}`;
-      if (startedKeysRef.current.has(key)) return;
-      startedKeysRef.current.add(key);
+      if (enqueuedKeysRef.current.has(key)) return;
+      enqueuedKeysRef.current.add(key);
 
-      const outputDir = proposeExtractFolder(
-        archivePath,
-        mode === 'smart' ? 'here' : 'here',
-        ''
-      );
+      const outputDir = proposeExtractFolder(archivePath, 'here', '');
 
       setItemsMap((prev) => ({
         ...prev,
@@ -108,77 +231,13 @@ export function BatchExtractView({
         return;
       }
 
-      void extractArchiveJob(
-        {
-          archivePath,
-          outputDir,
-          selectedEntries: null,
-          conflictPolicy: defaultConflictPolicy,
-          preserveTimestamps: true,
-          limits: {
-            maxEntries: 100_000,
-            maxTotalUncompressedBytes: 16 * 1024 * 1024 * 1024,
-            maxCompressionRatio: 100,
-          },
-          password: null,
-          smartExtract: mode === 'smart',
-          eliminateDupRoot: eliminateDupRootDefault,
-          preserveZoneId: preserveZoneIdDefault,
-        },
-        (ev) => {
-          upsertEvent(ev);
-          if (ev.status === 'completed') {
-            const finalDir = ev.outputPath ?? outputDir;
-            setItemsMap((prev) => ({
-              ...prev,
-              [key]: {
-                ...(prev[key] ?? { archivePath, outputDir, jobId: ev.jobId, error: null }),
-                doneDir: finalDir,
-              },
-            }));
-          } else if (ev.status === 'failed' && ev.error) {
-            const loc = localizeError(ev.error, locale);
-            setItemsMap((prev) => ({
-              ...prev,
-              [key]: {
-                ...(prev[key] ?? { archivePath, outputDir, jobId: ev.jobId, doneDir: null }),
-                error: loc,
-              },
-            }));
-          }
-        }
-      )
-        .then((jobId) => {
-          setItemsMap((prev) => ({
-            ...prev,
-            [key]: {
-              ...(prev[key] ?? { archivePath, outputDir, doneDir: null, error: null }),
-              jobId,
-            },
-          }));
-        })
-        .catch((err) => {
-          const loc = localizeError(err, locale);
-          setItemsMap((prev) => ({
-            ...prev,
-            [key]: {
-              ...(prev[key] ?? { archivePath, outputDir, jobId: null, doneDir: null }),
-              error: loc,
-            },
-          }));
-          pushToast({ tone: 'danger', title: loc.title, description: loc.description });
-        });
+      pendingQueueRef.current.push({ key, archivePath, outputDir });
     });
-  }, [
-    paths,
-    mode,
-    defaultConflictPolicy,
-    eliminateDupRootDefault,
-    preserveZoneIdDefault,
-    locale,
-    upsertEvent,
-    pushToast,
-  ]);
+
+    if (pendingQueueRef.current.length > 0 && !drainingRef.current) {
+      void drainQueue();
+    }
+  }, [paths, mode, upsertEvent]);
 
   const rows = paths.map((p) => {
     const key = `${mode}:${p}`;
