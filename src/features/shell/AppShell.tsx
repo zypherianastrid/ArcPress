@@ -314,11 +314,8 @@ export function AppShell() {
           }
           return { format: targetFmt, paths: action.paths };
         });
-        void enterMiniWindowMode();
-      } else if (
-        (action.mode === 'extractSmart' || action.mode === 'extractHere') &&
-        action.paths.length > 1
-      ) {
+        void enterMiniWindowMode(action.paths.length > 1 ? 'batch' : 'task');
+      } else if (action.mode === 'extractSmart' || action.mode === 'extractHere') {
         const bMode = action.mode === 'extractSmart' ? 'smart' : 'here';
         setMiniArchivePath(null);
         setQuickCompressTask(null);
@@ -332,17 +329,7 @@ export function AppShell() {
           }
           return { mode: bMode, paths: action.paths };
         });
-        void enterMiniWindowMode();
-      } else if (action.mode === 'extractSmart') {
-        setDroppedExtractMode('smart');
-        setDroppedExtractBatch(action.paths);
-        setDroppedExtractArchive(action.paths[0]!);
-        setActiveNav('extract');
-      } else if (action.mode === 'extractHere') {
-        setDroppedExtractMode('here');
-        setDroppedExtractBatch(action.paths);
-        setDroppedExtractArchive(action.paths[0]!);
-        setActiveNav('extract');
+        void enterMiniWindowMode(action.paths.length > 1 ? 'batch' : 'task');
       } else if (action.mode === 'extractTo') {
         setDroppedExtractMode('archiveFolder');
         setDroppedExtractBatch(action.paths);

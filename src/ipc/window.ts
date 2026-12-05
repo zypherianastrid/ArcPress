@@ -10,7 +10,7 @@ function isTauriRuntime(): boolean {
 export async function fetchAppMeta(): Promise<AppRuntimeMeta> {
   if (!isTauriRuntime()) {
     return {
-      version: '1.3.0',
+      version: '1.4.0',
       platform: 'windows',
       arch: 'x86_64',
       threads: typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 8,
@@ -49,12 +49,22 @@ export async function closeAppWindow(): Promise<void> {
   await getCurrentWindow().close();
 }
 
-export async function enterMiniWindowMode(): Promise<void> {
+export async function enterMiniWindowMode(
+  variant: 'browse' | 'task' | 'batch' = 'browse'
+): Promise<void> {
   if (!isTauriRuntime()) return;
   try {
     const win = getCurrentWindow();
-    await win.setMinSize(new LogicalSize(620, 440));
-    await win.setSize(new LogicalSize(780, 560));
+    if (variant === 'task') {
+      await win.setMinSize(new LogicalSize(500, 290));
+      await win.setSize(new LogicalSize(620, 340));
+    } else if (variant === 'batch') {
+      await win.setMinSize(new LogicalSize(540, 340));
+      await win.setSize(new LogicalSize(660, 460));
+    } else {
+      await win.setMinSize(new LogicalSize(620, 440));
+      await win.setSize(new LogicalSize(780, 560));
+    }
     await win.center();
   } catch {
     // Ignore capability or resize errors gracefully

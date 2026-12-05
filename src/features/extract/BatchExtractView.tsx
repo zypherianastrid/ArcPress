@@ -263,9 +263,17 @@ export function BatchExtractView({
           </Box>
           <Stack gap="2px" style={{ minWidth: 0, flex: 1 }}>
             <Text as="h1" variant="title" truncate>
-              {locale === 'en'
-                ? `Batch Extract (${paths.length} archives)`
-                : `Batch Ekstrak (${paths.length} arsip)`}
+              {paths.length === 1
+                ? mode === 'smart'
+                  ? locale === 'en'
+                    ? 'Extract Here (Smart)'
+                    : 'Ekstrak di Sini (Smart)'
+                  : locale === 'en'
+                    ? 'Extract Here'
+                    : 'Ekstrak di Sini'
+                : locale === 'en'
+                  ? `Batch Extract (${paths.length} archives)`
+                  : `Batch Ekstrak (${paths.length} arsip)`}
             </Text>
             <Text variant="caption" tone="muted" truncate>
               {locale === 'en'

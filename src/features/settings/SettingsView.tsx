@@ -830,7 +830,7 @@ export function SettingsView() {
                 label={locale === 'en' ? 'Release manifest JSON (optional offline package)' : 'JSON manifest rilis (opsional offline)'}
                 value={updateManifestInput}
                 onChange={setUpdateManifestInput}
-                placeholder='{"version":"1.3.0","downloadUrl":"...","publicKeyHex":"...","signatureHex":"..."}'
+                placeholder='{"version":"1.4.0","downloadUrl":"...","publicKeyHex":"...","signatureHex":"..."}'
               />
               <Stack direction="row" gap="8px">
                 <Button

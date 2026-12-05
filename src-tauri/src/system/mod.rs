@@ -237,15 +237,13 @@ pub fn is_compact_action(action: &StartupAction) -> bool {
     matches!(
         action.mode,
         StartupMode::OpenBrowse
+            | StartupMode::ExtractHere
+            | StartupMode::ExtractSmart
             | StartupMode::QuickCompressZip
             | StartupMode::QuickCompress7z
             | StartupMode::QuickCompressRar
             | StartupMode::QuickCompressTarZst
-    ) || (action.paths.len() > 1
-        && matches!(
-            action.mode,
-            StartupMode::ExtractHere | StartupMode::ExtractSmart
-        ))
+    )
 }
 
 pub fn is_compact_cli_launch() -> bool {
@@ -276,9 +274,14 @@ fn apply_window_mode_for_action(app: &AppHandle, action: &StartupAction) {
             }
             let _ = window.center();
         }
-        StartupMode::ExtractHere | StartupMode::ExtractSmart if action.paths.len() > 1 => {
-            let _ = window.set_min_size(Some(tauri::LogicalSize::new(540.0, 340.0)));
-            let _ = window.set_size(tauri::LogicalSize::new(660.0, 460.0));
+        StartupMode::ExtractHere | StartupMode::ExtractSmart => {
+            if action.paths.len() > 1 {
+                let _ = window.set_min_size(Some(tauri::LogicalSize::new(540.0, 340.0)));
+                let _ = window.set_size(tauri::LogicalSize::new(660.0, 460.0));
+            } else {
+                let _ = window.set_min_size(Some(tauri::LogicalSize::new(500.0, 290.0)));
+                let _ = window.set_size(tauri::LogicalSize::new(620.0, 340.0));
+            }
             let _ = window.center();
         }
         _ => {}
@@ -867,5 +870,24 @@ mod tests {
         assert_eq!(replaced.mode, StartupMode::ExtractSmart);
         assert_eq!(replaced.paths, vec!["D:\\c.zip", "D:\\d.7z"]);
         assert!(is_compact_action(&third_diff));
+    }
+
+    #[test]
+    fn compact_action_includes_single_file_extract_here_and_smart() {
+        let single_here = StartupAction {
+            mode: StartupMode::ExtractHere,
+            paths: vec!["D:\\single.zip".into()],
+        };
+        let single_smart = StartupAction {
+            mode: StartupMode::ExtractSmart,
+            paths: vec!["D:\\single.7z".into()],
+        };
+        let single_compress = StartupAction {
+            mode: StartupMode::QuickCompressZip,
+            paths: vec!["D:\\single.rar".into()],
+        };
+        assert!(is_compact_action(&single_here));
+        assert!(is_compact_action(&single_smart));
+        assert!(is_compact_action(&single_compress));
     }
 }

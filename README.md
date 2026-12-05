@@ -15,7 +15,7 @@
 
 <p align="center">
   <a href="https://github.com/zypherianastrid/ArchivePeak/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v1.3.0%20Windows%20x64-0067C0?style=for-the-badge&logo=windows" alt="Download Windows x64 Setup v1.3.0" />
+    <img src="https://img.shields.io/badge/Release-v1.4.0%20Windows%20x64-0067C0?style=for-the-badge&logo=windows" alt="Download Windows x64 Setup v1.4.0" />
   </a>
   <img src="https://img.shields.io/badge/Tauri-v2-24C8D8?style=for-the-badge&logo=tauri" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Rust-Native%20Engine-DEA584?style=for-the-badge&logo=rust" alt="Rust Core" />
@@ -28,8 +28,11 @@
 
 **ArchivePeak** is a fast, native desktop archive manager designed for Windows x64. All archive I/O, compression, decompression, cryptography, checksums, and GPU acceleration run in a native Rust core while keeping the React UI responsive and decoupled via Tauri IPC.
 
-### Key Highlights (v1.3.0)
+### Key Highlights (v1.4.0)
 
+- **One-Click Mini Window Auto-Execution for Explorer Context Menu (v1.4.0)**:
+  - **Instant Extract Here & Extract Smart**: Right-clicking a single archive (or multiple archives) and selecting **Extract Here** or **Extract Here (Smart / Separate)** now opens the compact Mini Window (`620×340` single / `660×460` batch) and **automatically starts extraction** with zero extra clicks.
+  - **Instant Quick Compress**: Selecting **Compress to `.zip` / `.7z` / `.rar` / `.tar.zst`** opens the right-sized compact Mini Window and executes compression immediately.
 - **Smooth Small-File Batch Operations & Zero OS Freeze (v1.3.0)**:
   - **Sequential Batch Processing**: `BatchExtractView`, `ExtractView`, and `QuickCompressView` drain batch queues sequentially (`extractArchiveJobAndWait` / `createArchiveJobAndWait`), preventing concurrent disk/CPU/Defender floods.
   - **OS-Friendly Worker Throttling & Priority**: Small-file trees (`>= 128` entries, `< 64 KiB` avg) cap extraction workers (`2–4` threads), run at `THREAD_PRIORITY_BELOW_NORMAL`, skip redundant GPU driver probing during ZIP extraction, and cache verified parent directories (`resolve_safe_destination_cached`), keeping Windows DWM/UI smooth (`2,000 Small Files` extract: **498.4 ms**, `6.37x` vs baseline).
@@ -148,9 +151,9 @@ Measured in offline Release mode (`opt-level = 3`, `lto = "fat"`, `codegen-units
 
 ## Installation (Windows 64-bit)
 
-Download the latest packaged 64-bit NSIS installer (with custom ArchivePeak branding & automatic Explorer context menu registration) from [**GitHub Releases (`v1.3.0`)**](https://github.com/zypherianastrid/ArchivePeak/releases/tag/v1.3.0):
+Download the latest packaged 64-bit NSIS installer (with custom ArchivePeak branding & automatic Explorer context menu registration) from [**GitHub Releases (`v1.4.0`)**](https://github.com/zypherianastrid/ArchivePeak/releases/tag/v1.4.0):
 
-- **`ArchivePeak_1.3.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
+- **`ArchivePeak_1.4.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
 
 > Optional GPU Codec Note: CUDA Driver &amp; OpenCL hardware detection, GPU entropy pre-screening/benchmarking, and VRAM budgeting work out of the box when compatible GPU drivers are installed. Full GPU lossless LZ4/Zstd/Deflate stream compression activates automatically if NVIDIA's redistributable `nvcomp64*.dll` is placed beside `archivepeak.exe` or in `%CUDA_PATH%\bin`; otherwise ArchivePeak seamlessly runs its `zlib-rs` AVX2 SIMD + `zstdmt` CPU fallback.
 
