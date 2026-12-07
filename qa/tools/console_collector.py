@@ -1,4 +1,4 @@
-"""Console, pageerror, unhandledrejection, and CSP/capability collector for ArchivePeak QA."""
+"""Console, pageerror, unhandledrejection, and CSP/capability collector for ArcPress QA."""
 
 from __future__ import annotations
 

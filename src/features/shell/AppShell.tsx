@@ -1,10 +1,8 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box } from '@/ui/primitives/Box';
 import { Text } from '@/ui/primitives/Text';
 import { Icon, type IconName } from '@/ui/primitives/Icon';
-import { Skeleton } from '@/ui/feedback/Feedback';
 import { ToastViewport } from '@/ui/feedback/Toast';
-import { CommandPalette, type CommandItem } from '@/ui/overlay/Overlays';
 import { TitleBar } from '@/ui/shell/TitleBar';
 import { CreateView } from '@/features/create/CreateView';
 import { QuickCompressView } from '@/features/create/QuickCompressView';
@@ -20,11 +18,6 @@ import { useT } from '@/i18n/strings';
 import { useAppStore, type NavSection } from '@/stores/useAppStore';
 import { useJobStore } from '@/stores/useJobStore';
 import { isTauriRuntime } from '@/utils/env';
-
-// [OPTIMASI-08] Lazy-load ShowcaseView so developer component preview is not in the initial bundle
-const ShowcaseView = lazy(() =>
-  import('@/features/showcase/ShowcaseView').then((m) => ({ default: m.ShowcaseView }))
-);
 import { subscribeNativeDragDrop } from '@/ipc/dialog';
 import { runBackupProfile } from '@/ipc/archive';
 import {
@@ -48,19 +41,18 @@ import { formatEta, formatSpeed, isArchiveFileName } from '@/utils/format';
 import './AppShell.css';
 
 interface NavConfig {
-  id: Exclude<NavSection, 'showcase' | 'tools'>;
+  id: Exclude<NavSection, 'tools'>;
   icon: IconName;
   labelKey: keyof Omit<ReturnType<typeof useT>['nav'], 'landmarkLabel'>;
-  subtitleKey: keyof ReturnType<typeof useT>['app'];
 }
 
 const NAV_ITEMS: NavConfig[] = [
-  { id: 'create', icon: 'archive', labelKey: 'create', subtitleKey: 'subtitleCreate' },
-  { id: 'extract', icon: 'extract', labelKey: 'extract', subtitleKey: 'subtitleExtract' },
-  { id: 'browse', icon: 'folder', labelKey: 'browse', subtitleKey: 'subtitleBrowse' },
-  { id: 'queue', icon: 'queue', labelKey: 'queue', subtitleKey: 'subtitleQueue' },
-  { id: 'history', icon: 'history', labelKey: 'history', subtitleKey: 'subtitleHistory' },
-  { id: 'settings', icon: 'settings', labelKey: 'settings', subtitleKey: 'subtitleSettings' },
+  { id: 'create', icon: 'archive', labelKey: 'create' },
+  { id: 'extract', icon: 'extract', labelKey: 'extract' },
+  { id: 'browse', icon: 'folder', labelKey: 'browse' },
+  { id: 'queue', icon: 'queue', labelKey: 'queue' },
+  { id: 'history', icon: 'history', labelKey: 'history' },
+  { id: 'settings', icon: 'settings', labelKey: 'settings' },
 ];
 
 const DYNAMIC_ACCENT_PROPS = [
@@ -189,14 +181,10 @@ export function AppShell() {
   const reducedMotion = useAppStore((s) => s.reducedMotion);
   const locale = useAppStore((s) => s.locale);
   const isMaximized = useAppStore((s) => s.isMaximized);
-  const commandPaletteOpen = useAppStore((s) => s.commandPaletteOpen);
   const runtimeMeta = useAppStore((s) => s.runtimeMeta);
 
   const setActiveNav = useAppStore((s) => s.setActiveNav);
-  const setTheme = useAppStore((s) => s.setTheme);
-  const setReducedMotion = useAppStore((s) => s.setReducedMotion);
   const setIsMaximized = useAppStore((s) => s.setIsMaximized);
-  const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
   const setRuntimeMeta = useAppStore((s) => s.setRuntimeMeta);
 
   const jobs = useJobStore((s) => s.jobs);
@@ -456,21 +444,6 @@ export function AppShell() {
     return () => window.clearInterval(timer);
   }, []);
 
-  useEffect(() => {
-    const onGlobalKeyDown = (event: KeyboardEvent) => {
-      // [OPTIMASI-08] Do not toggle CommandPalette behind an inert modal overlay
-      if (!commandPaletteOpen && document.getElementById('root')?.hasAttribute('inert')) {
-        return;
-      }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        setCommandPaletteOpen(!commandPaletteOpen);
-      }
-    };
-    window.addEventListener('keydown', onGlobalKeyDown);
-    return () => window.removeEventListener('keydown', onGlobalKeyDown);
-  }, [commandPaletteOpen, setCommandPaletteOpen]);
-
   const handleToggleMaximize = useCallback(async () => {
     if (isTauriRuntime()) {
       const next = await toggleMaximizeAppWindow();
@@ -483,110 +456,6 @@ export function AppShell() {
   const sidebarIndex = NAV_ITEMS.findIndex((item) => item.id === activeNav);
   const isSidebarNav = sidebarIndex >= 0;
   const activeIndex = isSidebarNav ? sidebarIndex : 0;
-  const currentNavConfig = NAV_ITEMS[activeIndex] ?? NAV_ITEMS[0]!;
-  const currentSubtitle = miniArchivePath
-    ? t.app.subtitleBrowse
-    : quickCompressTask
-      ? t.app.subtitleCreate
-      : batchExtractTask
-        ? t.app.subtitleExtract
-        : activeNav === 'showcase'
-          ? t.app.subtitleShowcase
-          : activeNav === 'tools'
-            ? t.app.subtitleTools
-            : t.app[currentNavConfig.subtitleKey];
-
-  const commands: CommandItem[] = useMemo(
-    () => [
-      {
-        id: 'tool-checksum',
-        label: 'Hitung Checksum (BLAKE3, SHA-256, CRC32)',
-        category: 'Alat',
-        icon: 'shield',
-        onSelect: () => {
-          setToolsTab('checksum');
-          setActiveNav('tools');
-        },
-      },
-      {
-        id: 'tool-test',
-        label: 'Uji Integritas Arsip',
-        category: 'Alat',
-        icon: 'check',
-        onSelect: () => {
-          setToolsTab('test');
-          setActiveNav('tools');
-        },
-      },
-      {
-        id: 'tool-convert',
-        label: 'Konversi Format Arsip',
-        category: 'Alat',
-        icon: 'archive',
-        onSelect: () => {
-          setToolsTab('convert');
-          setActiveNav('tools');
-        },
-      },
-      {
-        id: 'tool-merge',
-        label: 'Gabung Beberapa Arsip',
-        category: 'Alat',
-        icon: 'plus',
-        onSelect: () => {
-          setToolsTab('merge');
-          setActiveNav('tools');
-        },
-      },
-      {
-        id: 'tool-benchmark',
-        label: 'Benchmark Metode Kompresi',
-        category: 'Alat',
-        icon: 'sparkles',
-        onSelect: () => {
-          setToolsTab('benchmark');
-          setActiveNav('tools');
-        },
-      },
-      {
-        id: 'nav-showcase',
-        label: 'Buka Showcase Komponen UI',
-        category: 'Developer',
-        icon: 'sparkles',
-        shortcut: 'UI',
-        onSelect: () => setActiveNav('showcase'),
-      },
-      ...NAV_ITEMS.map((item) => ({
-        id: `nav-${item.id}`,
-        label: t.nav[item.labelKey],
-        category: 'Navigasi',
-        icon: item.icon,
-        onSelect: () => setActiveNav(item.id),
-      })),
-      {
-        id: 'theme-dark',
-        label: 'Tema Dark',
-        category: 'Tampilan',
-        icon: 'moon',
-        onSelect: () => setTheme('dark'),
-      },
-      {
-        id: 'theme-light',
-        label: 'Tema Light',
-        category: 'Tampilan',
-        icon: 'sun',
-        onSelect: () => setTheme('light'),
-      },
-      {
-        id: 'toggle-motion',
-        label: reducedMotion ? 'Aktifkan Animasi' : 'Kurangi Animasi',
-        category: 'Aksesibilitas',
-        icon: 'sparkles',
-        onSelect: () => setReducedMotion(!reducedMotion),
-      },
-    ],
-    [t, reducedMotion, setActiveNav, setTheme, setReducedMotion]
-  );
 
   const handleNavKeyDown = (index: number, event: React.KeyboardEvent<HTMLElement>) => {
     if (event.key === 'ArrowDown') {
@@ -675,11 +544,6 @@ export function AppShell() {
       <Box style={paneStyle('settings')}>
         <SettingsView />
       </Box>
-      {activeNav === 'showcase' ? (
-        <Suspense fallback={<Skeleton height="240px" />}>
-          <ShowcaseView />
-        </Suspense>
-      ) : null}
     </>
   );
 
@@ -692,11 +556,9 @@ export function AppShell() {
       data-mini={isCompactMode ? 'true' : 'false'}
     >
       <TitleBar
-        subtitle={currentSubtitle}
         onMinimize={() => void minimizeAppWindow()}
         onToggleMaximize={() => void handleToggleMaximize()}
         onClose={() => void closeAppWindow()}
-        onOpenCommandPalette={() => setCommandPaletteOpen(!commandPaletteOpen)}
       />
 
       <Box className="ap-main-shell">
@@ -801,11 +663,6 @@ export function AppShell() {
         </Text>
       </Box>
 
-      <CommandPalette
-        open={commandPaletteOpen}
-        onClose={() => setCommandPaletteOpen(false)}
-        commands={commands}
-      />
       <ToastViewport />
     </Box>
   );

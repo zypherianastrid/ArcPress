@@ -53,7 +53,7 @@ const THEMES: Array<{ id: ThemeMode; labelId: string; labelEn: string }> = [
 ];
 
 const ACCENTS: Array<{ id: AccentPreset; labelId: string; labelEn: string }> = [
-  { id: 'windows', labelId: 'Otomatis (Windows)', labelEn: 'Automatic (Windows)' },
+  { id: 'windows', labelId: 'Otomatis', labelEn: 'Auto' },
   { id: 'blue', labelId: 'Blue', labelEn: 'Blue' },
   { id: 'emerald', labelId: 'Emerald', labelEn: 'Emerald' },
   { id: 'violet', labelId: 'Violet', labelEn: 'Violet' },
@@ -104,7 +104,6 @@ export function SettingsView() {
   const markBackupRun = useAppStore((s) => s.markBackupRun);
   const deleteBackupProfile = useAppStore((s) => s.deleteBackupProfile);
 
-  const setActiveNav = useAppStore((s) => s.setActiveNav);
   const setTheme = useAppStore((s) => s.setTheme);
   const setAccent = useAppStore((s) => s.setAccent);
   const setDensity = useAppStore((s) => s.setDensity);
@@ -244,22 +243,15 @@ export function SettingsView() {
             <Text as="h1" variant="h1">
               {t.settings.title}
             </Text>
-            <Badge tone="running" data-testid="settings-version-badge">
-              {`v${runtimeMeta.version}`}
+            <Badge tone="neutral" data-testid="settings-version-badge">
+              <Box as="span" style={{ fontFamily: 'var(--font-mono)' }}>
+                {`v${runtimeMeta.version}`}
+              </Box>
             </Badge>
           </Stack>
           <Text tone="muted">{t.settings.subtitle}</Text>
         </Stack>
         <Stack direction="row" gap="8px">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon="sparkles"
-            onClick={() => setActiveNav('showcase')}
-            data-testid="open-showcase-btn"
-          >
-            {t.settings.openShowcase}
-          </Button>
           <Button
             variant="danger"
             size="sm"
@@ -281,8 +273,8 @@ export function SettingsView() {
                 {t.settings.appearanceTitle}
               </Text>
 
-              <Stack direction="row" align="center" gap="20px" style={{ minHeight: '44px' }} wrap="wrap">
-                <Text variant="caption" weight="medium" tone="muted" style={{ width: '120px', flex: 'none' }}>
+              <Box className="ap-setting-row">
+                <Text variant="caption" weight="medium" tone="muted" className="ap-setting-label">
                   {t.shell.themeLabel}
                 </Text>
                 <SegmentedControl
@@ -294,10 +286,10 @@ export function SettingsView() {
                     label: locale === 'en' ? item.labelEn : item.labelId,
                   }))}
                 />
-              </Stack>
+              </Box>
 
-              <Stack direction="row" align="center" gap="20px" style={{ minHeight: '44px' }} wrap="wrap">
-                <Text variant="caption" weight="medium" tone="muted" style={{ width: '120px', flex: 'none' }}>
+              <Box className="ap-setting-row">
+                <Text variant="caption" weight="medium" tone="muted" className="ap-setting-label">
                   {t.settings.accentLabel}
                 </Text>
                 <SegmentedControl
@@ -309,10 +301,10 @@ export function SettingsView() {
                     label: locale === 'en' ? item.labelEn : item.labelId,
                   }))}
                 />
-              </Stack>
+              </Box>
 
-              <Stack direction="row" align="center" gap="20px" style={{ minHeight: '44px' }} wrap="wrap">
-                <Text variant="caption" weight="medium" tone="muted" style={{ width: '120px', flex: 'none' }}>
+              <Box className="ap-setting-row">
+                <Text variant="caption" weight="medium" tone="muted" className="ap-setting-label">
                   {t.shell.densityLabel}
                 </Text>
                 <SegmentedControl
@@ -324,10 +316,10 @@ export function SettingsView() {
                     label: locale === 'en' ? item.labelEn : item.labelId,
                   }))}
                 />
-              </Stack>
+              </Box>
 
-              <Stack direction="row" align="center" gap="20px" style={{ minHeight: '44px' }} wrap="wrap">
-                <Text variant="caption" weight="medium" tone="muted" style={{ width: '120px', flex: 'none' }}>
+              <Box className="ap-setting-row">
+                <Text variant="caption" weight="medium" tone="muted" className="ap-setting-label">
                   {t.shell.motionLabel}
                 </Text>
                 <SegmentedControl<'standard' | 'reduced'>
@@ -342,10 +334,10 @@ export function SettingsView() {
                     },
                   ]}
                 />
-              </Stack>
+              </Box>
 
-              <Stack direction="row" align="center" gap="20px" style={{ minHeight: '44px' }} wrap="wrap">
-                <Text variant="caption" weight="medium" tone="muted" style={{ width: '120px', flex: 'none' }}>
+              <Box className="ap-setting-row">
+                <Text variant="caption" weight="medium" tone="muted" className="ap-setting-label">
                   {t.shell.langLabel}
                 </Text>
                 <SegmentedControl
@@ -357,7 +349,7 @@ export function SettingsView() {
                     label: item.label,
                   }))}
                 />
-              </Stack>
+              </Box>
             </Stack>
           </Box>
 
@@ -394,7 +386,7 @@ export function SettingsView() {
                 ) : null}
               </Stack>
 
-              <Grid columns={3} gap="12px">
+              <Box className="ap-settings-grid">
                 <Select<DefaultPreset>
                   label={t.settings.defaultPresetLabel}
                   value={defaultPreset}
@@ -428,7 +420,7 @@ export function SettingsView() {
                     { value: 'skip', label: t.extract.conflictSkip },
                   ]}
                 />
-              </Grid>
+              </Box>
             </Stack>
           </Box>
 
@@ -830,7 +822,7 @@ export function SettingsView() {
                 label={locale === 'en' ? 'Release manifest JSON (optional offline package)' : 'JSON manifest rilis (opsional offline)'}
                 value={updateManifestInput}
                 onChange={setUpdateManifestInput}
-                placeholder='{"version":"1.4.0","downloadUrl":"...","publicKeyHex":"...","signatureHex":"..."}'
+                placeholder='{"version":"1.5.0","downloadUrl":"...","publicKeyHex":"...","signatureHex":"..."}'
               />
               <Stack direction="row" gap="8px">
                 <Button

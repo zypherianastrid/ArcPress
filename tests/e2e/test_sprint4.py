@@ -79,12 +79,8 @@ def run_sprint4_checks() -> None:
             page.locator("[data-testid^='toast-']").first.wait_for(state="visible", timeout=2000)
 
             # 2. Ed25519 Signing & Cascade Encryption Vault in ToolsView
-            page.keyboard.press("Control+k")
-            page.get_by_test_id("command-palette").wait_for(state="visible", timeout=2000)
-            search = page.get_by_test_id("command-palette-search")
-            search.click()
-            page.keyboard.type("Checksum")
-            page.keyboard.press("Enter")
+            page.get_by_test_id("sidebar-nav-queue").click()
+            page.get_by_test_id("queue-tools-btn").click()
             page.get_by_test_id("tools-view").wait_for(state="visible", timeout=3000)
 
             page.get_by_test_id("tools-tabs-security").click()

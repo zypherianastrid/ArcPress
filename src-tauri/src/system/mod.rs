@@ -167,9 +167,9 @@ pub fn parse_startup_args(raw_args: &[String]) -> Option<StartupAction> {
         }
         if idx == 0 {
             let lower = trimmed.to_ascii_lowercase();
-            if lower.ends_with("archivepeak.exe")
-                || lower.ends_with("/archivepeak")
-                || lower.ends_with("\\archivepeak")
+            if lower.ends_with("arcpress.exe")
+                || lower.ends_with("/arcpress")
+                || lower.ends_with("\\arcpress")
             {
                 continue;
             }
@@ -297,7 +297,7 @@ pub fn handle_second_instance(app: &AppHandle, args: Vec<String>, _cwd: String) 
             action
         };
         apply_window_mode_for_action(app, &emitted);
-        let _ = app.emit("archivepeak://startup-action", emitted);
+        let _ = app.emit("arcpress://startup-action", emitted);
     }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -563,16 +563,16 @@ mod win_reg {
     use std::process::Command;
 
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    const FILE_MENU_KEY: &str = r"HKCU\Software\Classes\*\shell\ArchivePeak";
-    const FILE_OPEN_LEGACY_KEY: &str = r"HKCU\Software\Classes\*\shell\ArchivePeak.Open";
-    const DIR_MENU_KEY: &str = r"HKCU\Software\Classes\Directory\shell\ArchivePeak";
-    const DIR_COMPRESS_LEGACY_KEY: &str = r"HKCU\Software\Classes\Directory\shell\ArchivePeak.Compress";
-    const PROGID_KEY: &str = r"HKCU\Software\Classes\ArchivePeak.Archive";
+    const FILE_MENU_KEY: &str = r"HKCU\Software\Classes\*\shell\ArcPress";
+    const FILE_OPEN_LEGACY_KEY: &str = r"HKCU\Software\Classes\*\shell\ArcPress.Open";
+    const DIR_MENU_KEY: &str = r"HKCU\Software\Classes\Directory\shell\ArcPress";
+    const DIR_COMPRESS_LEGACY_KEY: &str = r"HKCU\Software\Classes\Directory\shell\ArcPress.Compress";
+    const PROGID_KEY: &str = r"HKCU\Software\Classes\ArcPress.Archive";
     const COM_CLSID_KEY: &str = r"HKCU\Software\Classes\CLSID\{7A9A14D9-7E31-4B52-9C01-A2C8E4B70101}";
 
     fn find_shell_ext_dll() -> Option<std::path::PathBuf> {
         let exe = std::env::current_exe().ok()?;
-        let sibling = exe.parent()?.join("archivepeak_shell.dll");
+        let sibling = exe.parent()?.join("arcpress_shell.dll");
         if sibling.is_file() {
             return Some(sibling);
         }
@@ -657,7 +657,7 @@ mod win_reg {
             if let Some(dll_path) = find_shell_ext_dll() {
                 // [OPTIMASI-18] Register in-process IExplorerCommand COM handler for Windows 11/Explorer
                 let inproc = format!(r"{COM_CLSID_KEY}\InprocServer32");
-                run_reg_checked(&["add", COM_CLSID_KEY, "/ve", "/d", "ArchivePeak Shell Command", "/f"])?;
+                run_reg_checked(&["add", COM_CLSID_KEY, "/ve", "/d", "ArcPress Shell Command", "/f"])?;
                 run_reg_checked(&["add", &inproc, "/ve", "/d", &dll_path.to_string_lossy(), "/f"])?;
                 run_reg_checked(&["add", &inproc, "/v", "ThreadingModel", "/d", "Apartment", "/f"])?;
             }
@@ -668,8 +668,8 @@ mod win_reg {
             let _ = run_reg_status(&["delete", &format!(r"{FILE_MENU_KEY}\shell\05Hash"), "/f"]);
             let _ = run_reg_status(&["delete", &format!(r"{DIR_MENU_KEY}\shell\02Hash"), "/f"]);
 
-            // [OPTIMASI-NANAZIP] Cascaded "ArchivePeak" submenu on files & folders with MultiSelectModel=Player
-            run_reg_checked(&["add", FILE_MENU_KEY, "/v", "MUIVerb", "/d", "ArchivePeak", "/f"])?;
+            // [OPTIMASI-NANAZIP] Cascaded "ArcPress" submenu on files & folders with MultiSelectModel=Player
+            run_reg_checked(&["add", FILE_MENU_KEY, "/v", "MUIVerb", "/d", "ArcPress", "/f"])?;
             run_reg_checked(&["add", FILE_MENU_KEY, "/v", "Icon", "/d", &icon_val, "/f"])?;
             run_reg_checked(&["add", FILE_MENU_KEY, "/v", "SubCommands", "/d", "", "/f"])?;
             run_reg_checked(&["add", FILE_MENU_KEY, "/v", "MultiSelectModel", "/d", "Player", "/f"])?;
@@ -684,7 +684,7 @@ mod win_reg {
             add_submenu_verb(FILE_MENU_KEY, "08CompressTarZst", "Compress to .tar.zst", &icon_val, &format!("{exe} --compress-tar-zst \"%1\""))?;
             add_submenu_verb(FILE_MENU_KEY, "09Hash", "CRC SHA / Hash", &icon_val, &format!("{exe} --hash \"%1\""))?;
 
-            run_reg_checked(&["add", DIR_MENU_KEY, "/v", "MUIVerb", "/d", "ArchivePeak", "/f"])?;
+            run_reg_checked(&["add", DIR_MENU_KEY, "/v", "MUIVerb", "/d", "ArcPress", "/f"])?;
             run_reg_checked(&["add", DIR_MENU_KEY, "/v", "Icon", "/d", &icon_val, "/f"])?;
             run_reg_checked(&["add", DIR_MENU_KEY, "/v", "SubCommands", "/d", "", "/f"])?;
             run_reg_checked(&["add", DIR_MENU_KEY, "/v", "MultiSelectModel", "/d", "Player", "/f"])?;
@@ -708,19 +708,19 @@ mod win_reg {
             let open_cmd = format!("{exe} \"%1\"");
             let icon_val = format!("{exe},0");
 
-            run_reg_checked(&["add", PROGID_KEY, "/ve", "/d", "ArchivePeak Archive", "/f"])?;
+            run_reg_checked(&["add", PROGID_KEY, "/ve", "/d", "ArcPress Archive", "/f"])?;
             run_reg_checked(&["add", &format!("{PROGID_KEY}\\DefaultIcon"), "/ve", "/d", &icon_val, "/f"])?;
             run_reg_checked(&["add", &format!("{PROGID_KEY}\\shell\\open\\command"), "/ve", "/d", &open_cmd, "/f"])?;
 
             for ext in ARCHIVE_EXTENSIONS {
                 let owp_key = format!(r"HKCU\Software\Classes\.{ext}\OpenWithProgids");
-                run_reg_checked(&["add", &owp_key, "/v", "ArchivePeak.Archive", "/t", "REG_SZ", "/d", "", "/f"])?;
+                run_reg_checked(&["add", &owp_key, "/v", "ArcPress.Archive", "/t", "REG_SZ", "/d", "", "/f"])?;
             }
         } else {
             let _ = run_reg_status(&["delete", PROGID_KEY, "/f"]);
             for ext in ARCHIVE_EXTENSIONS {
                 let owp_key = format!(r"HKCU\Software\Classes\.{ext}\OpenWithProgids");
-                let _ = run_reg_status(&["delete", &owp_key, "/v", "ArchivePeak.Archive", "/f"]);
+                let _ = run_reg_status(&["delete", &owp_key, "/v", "ArcPress.Archive", "/f"]);
             }
         }
         Ok(query_status())
@@ -778,7 +778,7 @@ mod tests {
     #[test]
     fn parses_second_instance_argv_ignoring_exe_and_flags() {
         let args = vec![
-            "C:\\Program Files\\ArchivePeak\\archivepeak.exe".to_string(),
+            "C:\\Program Files\\ArcPress\\arcpress.exe".to_string(),
             "--extract-smart".to_string(),
             "D:\\Downloads\\bundle.tar.zst".to_string(),
         ];

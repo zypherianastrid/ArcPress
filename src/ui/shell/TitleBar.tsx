@@ -3,17 +3,14 @@ import { Box } from '@/ui/primitives/Box';
 import { Stack } from '@/ui/primitives/Stack';
 import { Text } from '@/ui/primitives/Text';
 import { Icon } from '@/ui/primitives/Icon';
-import { Kbd } from '@/ui/primitives/Kbd';
 import { useT } from '@/i18n/strings';
 import { useAppStore } from '@/stores/useAppStore';
 import './TitleBar.css';
 
 export interface TitleBarProps {
-  subtitle: string;
   onMinimize: () => void;
   onToggleMaximize: () => void;
   onClose: () => void;
-  onOpenCommandPalette: () => void;
 }
 
 function handleButtonKeyDown(event: React.KeyboardEvent<HTMLElement>, onActivate: () => void) {
@@ -33,15 +30,16 @@ function handleButtonKeyUp(event: React.KeyboardEvent<HTMLElement>, onActivate: 
 }
 
 export function TitleBar({
-  subtitle,
   onMinimize,
   onToggleMaximize,
   onClose,
-  onOpenCommandPalette,
 }: TitleBarProps) {
   const locale = useAppStore((s) => s.locale);
+  const theme = useAppStore((s) => s.theme);
   const isMaximized = useAppStore((s) => s.isMaximized);
   const t = useT(locale);
+  const isDarkThemeSetting = theme === 'dark';
+  const logoSrc = isDarkThemeSetting ? '/arcpress-icon.svg' : '/arcpress-icon-light.svg';
 
   return (
     <Box
@@ -62,19 +60,22 @@ export function TitleBar({
           className="ap-titlebar-brand"
           data-tauri-drag-region=""
         >
-          {/* Brand logo inside dynamic accent rounded square */}
+          {/* ArcPress brand mark (light primary, dark only when Settings theme is dark) */}
           <Box className="ap-titlebar-logo" aria-hidden="true" data-tauri-drag-region="">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" data-tauri-drag-region="">
-              <polygon points="12,4.5 12,18.5 4.8,18.5" fill="currentColor" />
-              <polygon points="12,4.5 19.2,18.5 12,18.5" fill="currentColor" fillOpacity="0.72" />
-              <rect x="4.8" y="19.8" width="14.4" height="1.6" rx="0.8" fill="currentColor" fillOpacity="0.6" />
-            </svg>
+            <img
+              src={logoSrc}
+              alt=""
+              aria-hidden="true"
+              data-theme-logo={isDarkThemeSetting ? 'dark' : 'light'}
+              width={26}
+              height={26}
+              draggable={false}
+              data-tauri-drag-region=""
+              style={{ display: 'block', width: '100%', height: '100%', pointerEvents: 'none' }}
+            />
           </Box>
           <Text weight="semibold" tone="primary" data-tauri-drag-region="">
             {t.app.name}
-          </Text>
-          <Text tone="muted" truncate data-tauri-drag-region="">
-            {subtitle}
           </Text>
         </Stack>
         <Box
@@ -84,26 +85,7 @@ export function TitleBar({
         />
       </Box>
 
-      <Box
-        role="button"
-        tabIndex={0}
-        title={t.titlebar.openCommandPalette}
-        data-testid="titlebar-command-trigger"
-        data-no-drag="true"
-        className="ap-titlebar-command"
-        onClick={onOpenCommandPalette}
-        onKeyDown={(e) => handleButtonKeyDown(e, onOpenCommandPalette)}
-        onKeyUp={(e) => handleButtonKeyUp(e, onOpenCommandPalette)}
-      >
-        <Icon name="search" size={16} />
-        <Text tone="muted" truncate style={{ flex: 1 }}>
-          {t.titlebar.searchPlaceholder}
-        </Text>
-        <Kbd>{t.titlebar.searchShortcut}</Kbd>
-      </Box>
-
       <Box className="ap-titlebar-right" data-tauri-drag-region="">
-        <Box className="ap-titlebar-drag-spacer" data-tauri-drag-region="" />
         <Stack
           direction="row"
           align="center"

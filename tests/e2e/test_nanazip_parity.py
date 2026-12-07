@@ -1,4 +1,4 @@
-"""Playwright verification for ArchivePeak logo swap, NanaZip workflow parity, and audit fixes."""
+"""Playwright verification for ArcPress logo swap, NanaZip workflow parity, and audit fixes."""
 
 from __future__ import annotations
 
@@ -63,8 +63,10 @@ def run_nanazip_parity_checks() -> None:
             page.on("pageerror", lambda err: errors.append(str(err)))
             page.goto(BASE_URL, wait_until="networkidle")
 
-            # 1. Verify archivepeak-icon.svg brand logo in TitleBar
-            assert page.locator(".ap-titlebar-logo svg polygon").count() >= 2, "Brand SVG polygons missing"
+            # 1. Verify arcpress-icon-light.svg brand logo in TitleBar (default light mode)
+            logo_img = page.locator(".ap-titlebar-logo img")
+            assert logo_img.count() == 1, "Brand logo img missing in TitleBar"
+            assert "arcpress-icon-light.svg" in (logo_img.get_attribute("src") or ""), "Expected arcpress-icon-light.svg logo"
             assert_zero_forbidden_native(page)
 
             # 2. Drop file in CreateView, switch to Settings & back -> queued file persists ([OPTIMASI-08])
@@ -120,10 +122,8 @@ def run_nanazip_parity_checks() -> None:
             info_modal.wait_for(state="hidden", timeout=2000)
 
             # 5. ToolsView Rich NanaZip Hasher (all 7 algorithms)
-            page.keyboard.press("Control+k")
-            page.get_by_test_id("command-palette-search").click()
-            page.keyboard.type("Checksum")
-            page.keyboard.press("Enter")
+            page.get_by_test_id("sidebar-nav-queue").click()
+            page.get_by_test_id("queue-tools-btn").click()
             page.get_by_test_id("tools-checksum-run").click()
             res_box = page.get_by_test_id("tools-checksum-result")
             res_box.wait_for(state="visible", timeout=2000)

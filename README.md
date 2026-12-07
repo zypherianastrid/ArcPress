@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="src-tauri/icons/icon.svg" width="96" height="96" alt="ArchivePeak Logo" />
+  <img src="src-tauri/icons/icon.svg" width="96" height="96" alt="ArcPress Logo" />
 </p>
 
-<h1 align="center">ArchivePeak</h1>
+<h1 align="center">ArcPress</h1>
 
 <p align="center">
   <strong>Modern, High-Performance, Security-First Archive Manager for Windows x64</strong><br/>
@@ -14,8 +14,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/zypherianastrid/ArchivePeak/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v1.4.0%20Windows%20x64-0067C0?style=for-the-badge&logo=windows" alt="Download Windows x64 Setup v1.4.0" />
+  <a href="https://github.com/zypherianastrid/ArcPress/releases/latest">
+    <img src="https://img.shields.io/badge/Release-v1.5.0%20Windows%20x64-0067C0?style=for-the-badge&logo=windows" alt="Download Windows x64 Setup v1.5.0" />
   </a>
   <img src="https://img.shields.io/badge/Tauri-v2-24C8D8?style=for-the-badge&logo=tauri" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Rust-Native%20Engine-DEA584?style=for-the-badge&logo=rust" alt="Rust Core" />
@@ -26,10 +26,15 @@
 
 ## Overview
 
-**ArchivePeak** is a fast, native desktop archive manager designed for Windows x64. All archive I/O, compression, decompression, cryptography, checksums, and GPU acceleration run in a native Rust core while keeping the React UI responsive and decoupled via Tauri IPC.
+**ArcPress** is a fast, native desktop archive manager designed for Windows x64. All archive I/O, compression, decompression, cryptography, checksums, and GPU acceleration run in a native Rust core while keeping the React UI responsive and decoupled via Tauri IPC.
 
-### Key Highlights (v1.4.0)
+### Key Highlights (v1.5.0)
 
+- **ArcPress Rebrand & Light-First Adaptive Brand Icon (v1.5.0)**:
+  - **Rebranded End-to-End**: Renamed desktop app, installer, Windows 11 Explorer shell extension, deep links, and documentation cleanly to **ArcPress** (`ArcPress_1.5.0_x64-setup.exe`).
+  - **Light-Primary Icon + Dark Setting Switch**: Uses `Arc-Press-Light.svg` across the main app, Windows `.exe`/installer icon, favicon, and Explorer UI by default, switching the TitleBar logo to the dark emblem only when **Dark** mode is selected in **Settings**.
+- **Precision `/unslop` UI/UX Redesign & Streamlined Workspace (v1.5.0)**:
+  - **Focused Chrome & Zero Layout Collisions**: Removed TitleBar tab subtitles, Command Palette, UI Showcase, redundant method dropdown, and Benchmark tab; wrapped populated Extract options in an internal scroll area (eliminating footer overlap), aligned all 5 primary format chips (`7z`, `ZIP`, `RAR`, `TAR.ZST`, `TAR.GZ`) on a single row, hid empty password-strength noise, separated dropzones from quiet empty states, enforced single primary CTA dominance, applied `tabular-nums` monospace alignment for metrics/checksums, and improved `800×500` responsive settings wrapping.
 - **One-Click Mini Window Auto-Execution for Explorer Context Menu (v1.4.0)**:
   - **Instant Extract Here & Extract Smart**: Right-clicking a single archive (or multiple archives) and selecting **Extract Here** or **Extract Here (Smart / Separate)** now opens the compact Mini Window (`620×340` single / `660×460` batch) and **automatically starts extraction** with zero extra clicks.
   - **Instant Quick Compress**: Selecting **Compress to `.zip` / `.7z` / `.rar` / `.tar.zst`** opens the right-sized compact Mini Window and executes compression immediately.
@@ -39,14 +44,14 @@
 - **Accessibility, Hit-Target & Polish Upgrade (v1.3.0)**:
   - Full WCAG 2 AA color contrast (including dynamic Windows DWM accent normalization across Light/Dark themes), compliant ARIA 1.2 `table -> rowgroup -> row` structure, `>= 28px` click targets across sliders/switches/headers/icon buttons, accurate compact TitleBar subtitles, Settings tab version badge, and **0** Rust `clippy -- -D warnings` issues.
 
-- **Clean Light-Shell UI Redesign & Automatic Windows DWM Accent**:
-  - Redesigned interface around soft-slate surfaces (`#F6F7F9`), crisp white cards (`16px`–`20px` radius), pill segmented controls & navigation, unified `48px` titlebar with centered Command Palette trigger, and live **Automatic Windows Accent** synchronization from your Windows wallpaper/DWM (`#2A6F97` steel-blue fallback).
+- **Clean Light-Shell Design & Automatic Windows DWM Accent**:
+  - Soft-slate surfaces (`#F6F7F9`), crisp white cards (`16px`–`20px` radius), pill segmented controls & navigation, unified `48px` frameless titlebar, and live **Automatic Windows Accent** synchronization from your Windows wallpaper/DWM (`#2A6F97` steel-blue fallback).
 - **Multi-Select Batch Compression & Batch Extraction (Explorer Context Menu)**:
-  - **Batch Quick Compress (Option A)**: Select multiple files/folders in Windows Explorer, right-click **ArchivePeak → Compress each to `.zip` / `.7z` / `.rar` / `.tar.zst`**, and create separate archives for each item in place (or combine them via `Add N items to archive...`).
+  - **Batch Quick Compress (Option A)**: Select multiple files/folders in Windows Explorer, right-click **ArcPress → Compress each to `.zip` / `.7z` / `.rar` / `.tar.zst`**, and create separate archives for each item in place (or combine them via `Add N items to archive...`).
   - **Batch Extraction**: Select multiple archives and run **Batch Extract Here**, **Batch Extract to separate folders**, or **Batch Extract files...** with cross-process Explorer selection coalescing and Windows 11 `IExplorerCommand` + `MultiSelectModel=Player` (`> 15` items supported).
 - **Instant WinRAR-Style Mini-Window (Zero White Flash)**: Double-clicking `.zip`, `.rar`, `.7z`, `.7zip`, `.iso`, or split volumes opens a pre-sized compact quick-browse & one-click extract window with hidden-until-ready rendering (no white flash) and automatic same-folder extraction.
 - **Native `.rar` (RAR5) Creation Without WinRAR & Full `.iso` Support**:
-  - **Built-in RAR5 Writer & Reader**: Create `.rar` (RAR5 Store with CRC32 & Unix timestamps) out-of-the-box **without WinRAR (`Rar.exe`) installed** (automatically delegates to `Rar.exe` if present for compressed/encrypted `.rar`), plus full RAR4/RAR5 browsing, integrity testing, preview, and extraction.
+  - **Built-in RAR5 Writer & Reader**: Create `.rar` (RAR5 Store with CRC32 & Unix timestamps) natively in pure Rust **without WinRAR (`Rar.exe`), even when WinRAR is installed**, plus full RAR4/RAR5 browsing, integrity testing, preview, and extraction.
   - **ISO 9660 + Joliet (UTF-16BE)**: Create, convert, merge, browse, preview, integrity-test, and extract `.iso` images natively in pure Rust.
 - **Complete Multi-Part & Modern 7z Support**:
   - **7z ARM64 & Full Codec Coverage**: Powered by `sevenz-rust2` (`LZMA2`, `ARM64 0x0A BCJ`, `BCJ/BCJ2`, `PPMd`, `BZip2`, `Deflate`, `Zstd`, `LZ4`, `Brotli`, AES-256).
@@ -103,11 +108,11 @@
     <td><img src="docs/screenshots/06-settings-gpu-accel.png" alt="Settings GPU Acceleration" width="100%"/></td>
   </tr>
   <tr>
-    <td align="center"><strong>Engine Benchmark &amp; GPU Kernel Test</strong></td>
+    <td align="center"><strong>Checksums &amp; Multi-Algorithm Hasher</strong></td>
     <td align="center"><strong>Ed25519 Signing &amp; Cascade Vault</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/04-tools-benchmark-gpu.png" alt="Benchmark & GPU Kernel" width="100%"/></td>
+    <td><img src="docs/screenshots/04-tools-checksum.png" alt="Checksums and Multi-Algorithm Hasher" width="100%"/></td>
     <td><img src="docs/screenshots/05-tools-security.png" alt="Security Tools" width="100%"/></td>
   </tr>
   <tr>
@@ -126,7 +131,7 @@
 |---|:---:|:---:|:---:|:---:|---|
 | **`.zip` / `.z01`** | Yes | Yes | Yes | Yes | Parallel SIMD (`zlib-rs` / Zstd / Bzip2 / Store), AES-256, Smart Auto-Store, PKZIP `.z01`+`.zip` split |
 | **`.7z` / `.7zip`** | Yes | Yes | Yes | Convert | `sevenz-rust2` LZMA2, ARM64 `0x0A`/BCJ/PPMd/Brotli, AES-256 + encrypted headers, `.001` split volumes |
-| **`.rar` / `.r00` / `.partN.rar`** | Yes | Yes | **Native RAR5** | — | **Built-in RAR5 creation without WinRAR** (optional `Rar.exe` for compressed/encrypted `.rar`), RAR4/5 &amp; `.rar.001` split |
+| **`.rar` / `.r00` / `.partN.rar`** | Yes | Yes | **Native RAR5** | — | **Always uses built-in native RAR5 creation without WinRAR**, RAR4/5 &amp; `.rar.001` split |
 | **`.iso`** | Yes | Yes | Yes | Convert target | Pure-Rust ISO 9660 + Joliet (UTF-16BE) reader &amp; writer |
 | **`.tar`, `.tar.gz`, `.tar.bz2`, `.tar.xz`, `.tar.zst`** | Yes | Yes | Yes | Yes | Multi-thread `zstdmt` + `zlib-rs` SIMD |
 | **`.gz`, `.bz2`, `.xz`, `.zst`, `.lz4`** | Yes | Yes | Yes | — | Single-stream codecs + `.001` split &amp; magic-byte inference |
@@ -151,11 +156,11 @@ Measured in offline Release mode (`opt-level = 3`, `lto = "fat"`, `codegen-units
 
 ## Installation (Windows 64-bit)
 
-Download the latest packaged 64-bit NSIS installer (with custom ArchivePeak branding & automatic Explorer context menu registration) from [**GitHub Releases (`v1.4.0`)**](https://github.com/zypherianastrid/ArchivePeak/releases/tag/v1.4.0):
+Download the latest packaged 64-bit NSIS installer (with custom ArcPress branding & automatic Explorer context menu registration) from [**GitHub Releases (`v1.5.0`)**](https://github.com/zypherianastrid/ArcPress/releases/tag/v1.5.0):
 
-- **`ArchivePeak_1.4.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
+- **`ArcPress_1.5.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
 
-> Optional GPU Codec Note: CUDA Driver &amp; OpenCL hardware detection, GPU entropy pre-screening/benchmarking, and VRAM budgeting work out of the box when compatible GPU drivers are installed. Full GPU lossless LZ4/Zstd/Deflate stream compression activates automatically if NVIDIA's redistributable `nvcomp64*.dll` is placed beside `archivepeak.exe` or in `%CUDA_PATH%\bin`; otherwise ArchivePeak seamlessly runs its `zlib-rs` AVX2 SIMD + `zstdmt` CPU fallback.
+> Optional GPU Codec Note: CUDA Driver &amp; OpenCL hardware detection, GPU entropy pre-screening/benchmarking, and VRAM budgeting work out of the box when compatible GPU drivers are installed. Full GPU lossless LZ4/Zstd/Deflate stream compression activates automatically if NVIDIA's redistributable `nvcomp64*.dll` is placed beside `arcpress.exe` or in `%CUDA_PATH%\bin`; otherwise ArcPress seamlessly runs its `zlib-rs` AVX2 SIMD + `zstdmt` CPU fallback.
 
 ---
 
@@ -177,7 +182,7 @@ cd src-tauri\shell-ext
 cargo build --release
 cd ..\..
 
-# 3. Run Rust backend tests (107 tests)
+# 3. Run Rust backend tests (108 tests)
 cd src-tauri
 cargo test --lib
 cd ..

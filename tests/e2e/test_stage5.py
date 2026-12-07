@@ -1,4 +1,4 @@
-"""End-to-end Playwright verification for ArchivePeak Stage 5 (Browse, Preview, Edit)."""
+"""End-to-end Playwright verification for ArcPress Stage 5 (Browse, Preview, Edit)."""
 
 from __future__ import annotations
 

@@ -858,7 +858,7 @@ export function BrowseView({
         width: 90,
         sortable: true,
         sortValue: (r) => r.size,
-        render: (r) => <Text tone="muted">{formatBytes(r.size, locale)}</Text>,
+        render: (r) => <Text variant="mono" tone="muted">{formatBytes(r.size, locale)}</Text>,
       },
       {
         key: 'compressed',
@@ -866,7 +866,7 @@ export function BrowseView({
         width: 100,
         sortable: true,
         sortValue: (r) => r.compressedSize,
-        render: (r) => <Text tone="muted">{formatBytes(r.compressedSize, locale)}</Text>,
+        render: (r) => <Text variant="mono" tone="muted">{formatBytes(r.compressedSize, locale)}</Text>,
       },
       {
         key: 'ratio',
@@ -874,13 +874,13 @@ export function BrowseView({
         width: 80,
         sortable: true,
         sortValue: (r) => r.ratioPercent,
-        render: (r) => <Text tone="muted">{Math.round(r.ratioPercent)}%</Text>,
+        render: (r) => <Text variant="mono" tone="muted">{Math.round(r.ratioPercent)}%</Text>,
       },
       {
         key: 'modified',
         header: locale === 'en' ? 'Modified' : 'Diubah',
         width: 110,
-        render: (r) => <Text tone="muted">{formatDateShort(r.modifiedTimestamp, locale)}</Text>,
+        render: (r) => <Text tone="muted" className="ap-num">{formatDateShort(r.modifiedTimestamp, locale)}</Text>,
       },
     ],
     [locale]
@@ -914,6 +914,7 @@ export function BrowseView({
             />
             <EmptyState
               icon="folder"
+              surface="quiet"
               title={t.browse.emptyTitle}
               description={t.browse.emptyDesc}
               action={
@@ -927,7 +928,7 @@ export function BrowseView({
       ) : (
         <>
           {/* Header row (matches Browse.dc.html) */}
-          <Stack direction="row" align="center" justify="space-between" gap="12px">
+          <Stack direction="row" align="center" justify="space-between" gap="12px" wrap="wrap">
             <Stack gap="4px" style={{ minWidth: 0 }}>
               <Text as="h1" variant="h1" truncate>
                 {splitPathDirAndName(archivePath).name}
@@ -937,23 +938,32 @@ export function BrowseView({
                   segments={breadcrumbSegments}
                   onNavigate={(seg) => setCurrentFolder(seg.id)}
                 />
-                <Text tone="muted">
+                <Text tone="muted" className="ap-num">
                   · {entries.length} item · {formatBytes(totals.orig, locale)} →{' '}
                   {formatBytes(totals.comp, locale)}
                 </Text>
               </Stack>
             </Stack>
 
-            <Stack direction="row" align="center" gap="8px" flex="none">
+            <Stack direction="row" align="center" gap="8px" wrap="wrap" flex="none">
               <Button
+                size="sm"
                 onClick={() => void handleAddFiles()}
                 disabled={!isEditable}
                 data-testid="browse-add-btn"
               >
                 {t.browse.addBtn}
               </Button>
-              <Button onClick={() => void handleTestIntegrity()} data-testid="browse-test-btn">
+              <Button size="sm" onClick={() => void handleTestIntegrity()} data-testid="browse-test-btn">
                 {t.browse.testBtn}
+              </Button>
+              <Button
+                size="sm"
+                disabled={!selectedPath && selectedPaths.size === 0}
+                onClick={() => void handleExtractSelected()}
+                data-testid="browse-extract-selected-btn"
+              >
+                {t.browse.extractSelectedBtn}
               </Button>
               <Button
                 variant="primary"
@@ -962,16 +972,11 @@ export function BrowseView({
               >
                 {locale === 'en' ? 'Extract All' : 'Ekstrak Semua'}
               </Button>
-              <Button
-                disabled={!selectedPath && selectedPaths.size === 0}
-                onClick={() => void handleExtractSelected()}
-                data-testid="browse-extract-selected-btn"
-              >
-                {t.browse.extractSelectedBtn}
-              </Button>
+              <Box className="ap-toolbar-divider" aria-hidden="true" />
               <Button
                 size="sm"
-                variant={dualPane ? 'primary' : 'ghost'}
+                variant={dualPane ? 'secondary' : 'ghost'}
+                active={dualPane}
                 onClick={() => setDualPane((v) => !v)}
                 shortcut="F8"
                 data-testid="browse-dual-pane-toggle"
@@ -1108,7 +1113,7 @@ export function BrowseView({
                             header: locale === 'en' ? 'Size' : 'Ukuran',
                             width: 85,
                             render: (r) => (
-                              <Text tone="muted">{r.isDir ? 'Folder' : formatBytes(r.sizeBytes, locale)}</Text>
+                              <Text variant="mono" tone="muted">{r.isDir ? 'Folder' : formatBytes(r.sizeBytes, locale)}</Text>
                             ),
                           },
                         ]}
@@ -1179,7 +1184,16 @@ export function BrowseView({
                     gap: '14px',
                   }}
                 >
-                  <Box className="ap-preview-box" data-testid="browse-preview-box">
+                  <Box
+                    className="ap-preview-box"
+                    data-has-code={
+                      (preview?.kind === 'text' || preview?.kind === 'json') &&
+                      preview.textContent !== null
+                        ? 'true'
+                        : undefined
+                    }
+                    data-testid="browse-preview-box"
+                  >
                     {loadingPreview ? (
                       <Skeleton height="120px" width="90%" />
                     ) : preview?.kind === 'image' && preview.base64Data ? (
@@ -1221,11 +1235,11 @@ export function BrowseView({
                       </Stack>
                       <Stack direction="row" justify="space-between">
                         <Text tone="muted">{t.browse.metaOriginal}</Text>
-                        <Text>{formatBytes(selectedEntry.size, locale)}</Text>
+                        <Text variant="mono">{formatBytes(selectedEntry.size, locale)}</Text>
                       </Stack>
                       <Stack direction="row" justify="space-between">
                         <Text tone="muted">{t.browse.metaCompressed}</Text>
-                        <Text>{formatBytes(selectedEntry.compressedSize, locale)}</Text>
+                        <Text variant="mono">{formatBytes(selectedEntry.compressedSize, locale)}</Text>
                       </Stack>
                       <Stack direction="row" justify="space-between">
                         <Text tone="muted">{t.browse.metaMethod}</Text>

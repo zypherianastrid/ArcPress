@@ -3,19 +3,8 @@ export type Locale = 'id' | 'en';
 export interface TranslationDict {
   app: {
     name: string;
-    subtitleCreate: string;
-    subtitleExtract: string;
-    subtitleBrowse: string;
-    subtitleQueue: string;
-    subtitleHistory: string;
-    subtitleSettings: string;
-    subtitleTools: string;
-    subtitleShowcase: string;
   };
   titlebar: {
-    searchPlaceholder: string;
-    searchShortcut: string;
-    openCommandPalette: string;
     minimize: string;
     maximize: string;
     restore: string;
@@ -49,7 +38,6 @@ export interface TranslationDict {
     formatLabel: string;
     presetLabel: string;
     levelLabel: string;
-    methodLabel: string;
     passwordLabel: string;
     encryptNamesLabel: string;
     solidLabel: string;
@@ -170,7 +158,6 @@ export interface TranslationDict {
     resetConfirmDesc: string;
     resetConfirmAction: string;
     resetDoneToast: string;
-    openShowcase: string;
     smartExtractLabel: string;
     eliminateDupRootLabel: string;
     preserveZoneIdLabel: string;
@@ -202,27 +189,15 @@ export interface TranslationDict {
     testTab: string;
     convertTab: string;
     mergeTab: string;
-    benchmarkTab: string;
     saveSha256Btn: string;
   };
 }
 
 const id: TranslationDict = {
   app: {
-    name: 'ArchivePeak',
-    subtitleCreate: 'Arsip baru',
-    subtitleExtract: 'Ekstrak arsip',
-    subtitleBrowse: 'Jelajah arsip',
-    subtitleQueue: 'Pekerjaan',
-    subtitleHistory: 'Riwayat',
-    subtitleSettings: 'Pengaturan',
-    subtitleTools: 'Alat Tambahan',
-    subtitleShowcase: 'Showcase UI',
+    name: 'ArcPress',
   },
   titlebar: {
-    searchPlaceholder: 'Cari perintah',
-    searchShortcut: 'Ctrl K',
-    openCommandPalette: 'Buka palet perintah (Ctrl+K)',
     minimize: 'Perkecil jendela',
     maximize: 'Perbesar jendela',
     restore: 'Kembalikan ukuran jendela',
@@ -245,7 +220,7 @@ const id: TranslationDict = {
   },
   create: {
     title: 'Buat arsip',
-    subtitle: 'Tambahkan file, pilih format, lalu kompres.',
+    subtitle: 'Tambahkan file, pilih format, lalu kompres',
     dropLabel: 'Seret file atau folder ke sini',
     dropHint: 'atau',
     pickFiles: 'Pilih file',
@@ -256,7 +231,6 @@ const id: TranslationDict = {
     formatLabel: 'Format',
     presetLabel: 'Preset',
     levelLabel: 'Level kompresi',
-    methodLabel: 'Metode',
     passwordLabel: 'Password (AES-256)',
     encryptNamesLabel: 'Enkripsi nama file',
     solidLabel: 'Solid archive',
@@ -285,7 +259,7 @@ const id: TranslationDict = {
   },
   extract: {
     title: 'Ekstrak',
-    subtitle: 'Pilih arsip, atur tujuan bila perlu, lalu ekstrak.',
+    subtitle: 'Pilih arsip, atur tujuan bila perlu, lalu ekstrak',
     dropLabel: 'Seret file arsip ke sini',
     pickArchive: 'Pilih arsip',
     emptyTitle: 'Pilih arsip untuk diekstrak',
@@ -294,7 +268,7 @@ const id: TranslationDict = {
     modeArchiveFolder: 'Ke folder arsip',
     modeHere: 'Ekstrak di sini',
     modeSmart: 'Ekstrak Cerdas (Smart)',
-    modeCustom: 'Pilih folder…',
+    modeCustom: 'Pilih folder',
     destinationLabel: 'Folder tujuan',
     advancedToggle: 'Lanjutan',
     conflictLabel: 'Jika file sudah ada',
@@ -319,7 +293,7 @@ const id: TranslationDict = {
   },
   browse: {
     title: 'Jelajah arsip',
-    subtitle: 'Lihat isi arsip, pratinjau berkas, atau ubah entri tanpa mengekstrak seluruhnya.',
+    subtitle: 'Lihat isi arsip, pratinjau berkas, atau ubah entri tanpa mengekstrak seluruhnya',
     dropLabel: 'Seret arsip ke sini untuk menjelajah isinya',
     pickArchive: 'Pilih arsip',
     emptyTitle: 'Belum ada arsip dibuka',
@@ -327,7 +301,7 @@ const id: TranslationDict = {
     addBtn: 'Tambah',
     testBtn: 'Uji integritas',
     extractSelectedBtn: 'Ekstrak terpilih',
-    searchPlaceholder: 'Cari di dalam arsip',
+    searchPlaceholder: 'Cari berkas',
     viewTable: 'Tabel',
     viewTree: 'Pohon',
     detailTitle: 'Detail & Pratinjau',
@@ -346,7 +320,7 @@ const id: TranslationDict = {
     deleteDesc: 'Entri terpilih akan dihapus secara permanen dari arsip.',
   },
   shell: {
-    stage1BannerTitle: 'Fondasi ArchivePeak siap',
+    stage1BannerTitle: 'Fondasi ArcPress siap',
     stage1BannerDesc:
       'Struktur proyek Tauri v2, design tokens, motion tokens, dan custom titlebar sudah aktif.',
     themeLabel: 'Tema',
@@ -356,7 +330,7 @@ const id: TranslationDict = {
   },
   settings: {
     title: 'Pengaturan',
-    subtitle: 'Sesuaikan tampilan, default kompresi & ekstrak, konfirmasi, dan integrasi Windows.',
+    subtitle: 'Tampilan, default kompresi & ekstrak, konfirmasi, dan integrasi Windows',
     appearanceTitle: 'Tampilan & Aksesibilitas',
     accentLabel: 'Warna aksen',
     reducedMotionToggle: 'Kurangi animasi (aksesibilitas)',
@@ -371,9 +345,9 @@ const id: TranslationDict = {
     confirmClearHistoryLabel: 'Konfirmasi sebelum membersihkan riwayat',
     systemTitle: 'Integrasi Sistem & Explorer',
     explorerMenuLabel: 'Menu klik kanan Windows Explorer',
-    explorerMenuDesc: 'Tambahkan pintasan Buka & Kompres ArchivePeak pada menu konteks Explorer (HKCU).',
+    explorerMenuDesc: 'Tambahkan pintasan Buka & Kompres ArcPress pada menu konteks Explorer (HKCU).',
     fileAssocLabel: 'Asosiasi format arsip (.zip, .7z, .rar, .iso, .tar.*)',
-    fileAssocDesc: 'Daftarkan ArchivePeak pada Open With / aplikasi arsip Windows untuk ekstensi arsip.',
+    fileAssocDesc: 'Daftarkan ArcPress pada Open With / aplikasi arsip Windows untuk ekstensi arsip.',
     resetTitle: 'Pemulihan Pengaturan',
     resetButton: 'Reset ke default',
     resetConfirmTitle: 'Reset semua pengaturan ke default?',
@@ -381,7 +355,6 @@ const id: TranslationDict = {
       'Tema, aksen, kerapatan, bahasa, dan default kompresi/ekstrak akan dikembalikan ke bawaan pabrik.',
     resetConfirmAction: 'Ya, reset pengaturan',
     resetDoneToast: 'Semua pengaturan telah dikembalikan ke default.',
-    openShowcase: 'Showcase UI',
     smartExtractLabel: 'Smart Extraction default (otomatis hindari folder ganda)',
     eliminateDupRootLabel: 'Eliminasi folder root ganda saat ekstrak (ElimDup)',
     preserveZoneIdLabel: 'Propagasi keamanan Zone.Identifier (Mark-of-the-Web)',
@@ -389,7 +362,7 @@ const id: TranslationDict = {
   },
   queue: {
     title: 'Antrian',
-    subtitle: 'Kelola semua pekerjaan kompresi, ekstrak, uji, dan konversi.',
+    subtitle: 'Pantau dan atur pekerjaan kompresi, ekstrak, uji, dan konversi',
     emptyTitle: 'Antrian pekerjaan kosong',
     emptyDesc: 'Mulai kompresi, ekstrak, atau konversi arsip untuk memantau progres secara real-time di sini.',
     toolsBtn: 'Alat tambahan',
@@ -398,8 +371,8 @@ const id: TranslationDict = {
   },
   history: {
     title: 'Riwayat',
-    subtitle: 'Catatan pekerjaan yang tersimpan lokal di perangkat ini.',
-    searchPlaceholder: 'Cari riwayat arsip…',
+    subtitle: 'Catatan pekerjaan lokal di perangkat ini',
+    searchPlaceholder: 'Cari riwayat',
     clearBtn: 'Bersihkan riwayat',
     emptyTitle: 'Belum ada riwayat pekerjaan',
     emptyDesc: 'Setiap operasi kompresi, ekstrak, uji integritas, atau konversi yang selesai akan tercatat otomatis di sini.',
@@ -407,33 +380,21 @@ const id: TranslationDict = {
   },
   tools: {
     title: 'Alat Tambahan',
-    subtitle: 'Hitung Hasher (CRC32/64, MD5, SHA-1/256/512, BLAKE3), uji integritas, konversi, gabung, dan benchmark.',
+    subtitle: 'Hitung checksum (BLAKE3, SHA-256, MD5, CRC), uji integritas, konversi, dan gabung arsip',
     backToQueue: 'Lihat Antrian',
     checksumTab: 'Checksum & Hasher',
     testTab: 'Uji Integritas',
     convertTab: 'Konversi',
     mergeTab: 'Gabung Arsip',
-    benchmarkTab: 'Benchmark',
     saveSha256Btn: 'Simpan .sha256',
   },
 };
 
 const en: TranslationDict = {
   app: {
-    name: 'ArchivePeak',
-    subtitleCreate: 'New archive',
-    subtitleExtract: 'Extract archive',
-    subtitleBrowse: 'Browse archive',
-    subtitleQueue: 'Jobs',
-    subtitleHistory: 'History',
-    subtitleSettings: 'Settings',
-    subtitleTools: 'Tools',
-    subtitleShowcase: 'UI Showcase',
+    name: 'ArcPress',
   },
   titlebar: {
-    searchPlaceholder: 'Search commands',
-    searchShortcut: 'Ctrl K',
-    openCommandPalette: 'Open command palette (Ctrl+K)',
     minimize: 'Minimize window',
     maximize: 'Maximize window',
     restore: 'Restore window',
@@ -456,7 +417,7 @@ const en: TranslationDict = {
   },
   create: {
     title: 'Create archive',
-    subtitle: 'Add files, pick a format, then compress.',
+    subtitle: 'Add files, pick a format, then compress',
     dropLabel: 'Drop files or folders here',
     dropHint: 'or',
     pickFiles: 'Choose files',
@@ -467,7 +428,6 @@ const en: TranslationDict = {
     formatLabel: 'Format',
     presetLabel: 'Preset',
     levelLabel: 'Compression level',
-    methodLabel: 'Method',
     passwordLabel: 'Password (AES-256)',
     encryptNamesLabel: 'Encrypt file names',
     solidLabel: 'Solid archive',
@@ -496,7 +456,7 @@ const en: TranslationDict = {
   },
   extract: {
     title: 'Extract',
-    subtitle: 'Select an archive, adjust destination if needed, then extract.',
+    subtitle: 'Select an archive, adjust destination if needed, then extract',
     dropLabel: 'Drop an archive file here',
     pickArchive: 'Choose archive',
     emptyTitle: 'Select an archive to extract',
@@ -505,7 +465,7 @@ const en: TranslationDict = {
     modeArchiveFolder: 'Into archive folder',
     modeHere: 'Extract here',
     modeSmart: 'Extract Here (Smart)',
-    modeCustom: 'Choose folder…',
+    modeCustom: 'Choose folder',
     destinationLabel: 'Destination folder',
     advancedToggle: 'Advanced',
     conflictLabel: 'When file exists',
@@ -530,7 +490,7 @@ const en: TranslationDict = {
   },
   browse: {
     title: 'Browse archive',
-    subtitle: 'Inspect archive contents, preview files, or edit entries without full extraction.',
+    subtitle: 'Inspect archive contents, preview files, or edit entries without extracting',
     dropLabel: 'Drop an archive here to browse its contents',
     pickArchive: 'Choose archive',
     emptyTitle: 'No archive opened',
@@ -538,7 +498,7 @@ const en: TranslationDict = {
     addBtn: 'Add',
     testBtn: 'Test integrity',
     extractSelectedBtn: 'Extract selected',
-    searchPlaceholder: 'Search inside archive',
+    searchPlaceholder: 'Search files',
     viewTable: 'Table',
     viewTree: 'Tree',
     detailTitle: 'Details & Preview',
@@ -557,7 +517,7 @@ const en: TranslationDict = {
     deleteDesc: 'The selected entry will be permanently removed from the archive.',
   },
   shell: {
-    stage1BannerTitle: 'ArchivePeak foundation ready',
+    stage1BannerTitle: 'ArcPress foundation ready',
     stage1BannerDesc:
       'Tauri v2 project structure, design tokens, motion tokens, and custom titlebar are active.',
     themeLabel: 'Theme',
@@ -567,7 +527,7 @@ const en: TranslationDict = {
   },
   settings: {
     title: 'Settings',
-    subtitle: 'Customize appearance, compression & extraction defaults, confirmations, and Windows integration.',
+    subtitle: 'Appearance, compression & extraction defaults, confirmations, and Windows integration',
     appearanceTitle: 'Appearance & Accessibility',
     accentLabel: 'Accent color',
     reducedMotionToggle: 'Reduce animations (accessibility)',
@@ -582,9 +542,9 @@ const en: TranslationDict = {
     confirmClearHistoryLabel: 'Confirm before clearing job history',
     systemTitle: 'System & Explorer Integration',
     explorerMenuLabel: 'Windows Explorer right-click menu',
-    explorerMenuDesc: 'Add Open & Compress ArchivePeak actions to Explorer context menus (HKCU, no admin required).',
+    explorerMenuDesc: 'Add Open & Compress ArcPress actions to Explorer context menus (HKCU, no admin required).',
     fileAssocLabel: 'Archive file associations (.zip, .7z, .rar, .iso, .tar.*)',
-    fileAssocDesc: 'Register ArchivePeak for supported archive formats via HKCU OpenWithProgids.',
+    fileAssocDesc: 'Register ArcPress for supported archive formats via HKCU OpenWithProgids.',
     resetTitle: 'Reset Preferences',
     resetButton: 'Reset to defaults',
     resetConfirmTitle: 'Reset all settings to defaults?',
@@ -592,7 +552,6 @@ const en: TranslationDict = {
       'Theme, accent color, density, language, and compression/extract defaults will revert to factory settings.',
     resetConfirmAction: 'Yes, reset settings',
     resetDoneToast: 'All settings restored to factory defaults.',
-    openShowcase: 'UI Showcase',
     smartExtractLabel: 'Smart Extraction by default (avoid messy loose files / double folders)',
     eliminateDupRootLabel: 'Eliminate duplicate root folder on extract (ElimDup)',
     preserveZoneIdLabel: 'Propagate Zone.Identifier security stream (Mark-of-the-Web)',
@@ -600,7 +559,7 @@ const en: TranslationDict = {
   },
   queue: {
     title: 'Queue',
-    subtitle: 'Manage active compression, extraction, test, and conversion jobs.',
+    subtitle: 'Monitor active compression, extraction, test, and conversion jobs',
     emptyTitle: 'Job queue is empty',
     emptyDesc: 'Start compressing, extracting, or converting an archive to monitor real-time progress here.',
     toolsBtn: 'Tools',
@@ -609,8 +568,8 @@ const en: TranslationDict = {
   },
   history: {
     title: 'History',
-    subtitle: 'Locally stored job logs on this device.',
-    searchPlaceholder: 'Search archive history…',
+    subtitle: 'Local job logs on this device',
+    searchPlaceholder: 'Search history',
     clearBtn: 'Clear history',
     emptyTitle: 'No job history yet',
     emptyDesc: 'Completed compression, extraction, integrity test, or conversion jobs appear here automatically.',
@@ -618,13 +577,12 @@ const en: TranslationDict = {
   },
   tools: {
     title: 'Additional Tools',
-    subtitle: 'Compute Hasher (CRC32/64, MD5, SHA-1/256/512, BLAKE3), integrity test, convert, merge, and benchmark.',
+    subtitle: 'Compute checksums (BLAKE3, SHA-256, MD5, CRC), verify integrity, convert, and merge archives',
     backToQueue: 'View Queue',
     checksumTab: 'Checksum & Hasher',
     testTab: 'Integrity Test',
     convertTab: 'Convert',
     mergeTab: 'Merge Archives',
-    benchmarkTab: 'Benchmark',
     saveSha256Btn: 'Save .sha256',
   },
 };

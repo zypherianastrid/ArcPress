@@ -460,7 +460,7 @@ mod tests {
         let tmp = tempdir().unwrap();
         let asar_path = tmp.path().join("app.asar");
         let bytes = build_test_asar(&[
-            ("package.json", br#"{"name":"archivepeak-demo"}"#),
+            ("package.json", br#"{"name":"arcpress-demo"}"#),
             ("main.js", b"console.log('asar ok');"),
         ]);
         fs::write(&asar_path, bytes).unwrap();
@@ -477,7 +477,7 @@ mod tests {
             .text_content
             .as_deref()
             .unwrap()
-            .contains("archivepeak-demo"));
+            .contains("arcpress-demo"));
 
         let out_dir = tmp.path().join("out");
         let ctx = JobContext::standalone("test-asar", JobKind::Extract, "asar", std::sync::Arc::new(|_| {}));

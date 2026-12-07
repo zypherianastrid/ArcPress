@@ -1,4 +1,4 @@
-"""Full Autonomous QA Audit Runner for ArchivePeak.
+"""Full Autonomous QA Audit Runner for ArcPress.
 
 Supports:
   --mode cdp          Connects to real Tauri WebView2 window (`tauri dev` or release binary) over CDP.
@@ -94,7 +94,7 @@ def build_ui_fallback_init_script() -> str:
         if (k === 'save_file') return Promise.resolve(['C:\\\\QA\\\\history.csv']);
         return Promise.resolve(['C:\\\\QA\\\\sample.zip']);
       }
-      if (cmd === 'get_app_meta') return Promise.resolve({ version: '1.3.0', platform: 'windows', arch: 'x86_64', threads: 8 });
+      if (cmd === 'get_app_meta') return Promise.resolve({ version: '1.5.0', platform: 'windows', arch: 'x86_64', threads: 8 });
       if (cmd === 'take_startup_action' || cmd === 'show_main_window') return Promise.resolve(null);
       if (cmd === 'get_windows_accent_color') return Promise.resolve('#2A6F97');
       if (cmd === 'get_os_integration_status') {
@@ -131,7 +131,7 @@ def build_ui_fallback_init_script() -> str:
         ]);
       }
       if (cmd === 'preview_archive_entry') {
-        return Promise.resolve({ path: args?.entryPath || 'readme.txt', kind: 'text', mimeType: 'text/plain', textContent: 'ArchivePeak QA text preview', base64Data: null, truncated: false });
+        return Promise.resolve({ path: args?.entryPath || 'readme.txt', kind: 'text', mimeType: 'text/plain', textContent: 'ArcPress QA text preview', base64Data: null, truncated: false });
       }
       if (cmd === 'get_archive_comment') return Promise.resolve('QA Initial Comment');
       if (cmd === 'set_archive_comment') return Promise.resolve(null);
@@ -176,7 +176,7 @@ def build_ui_fallback_init_script() -> str:
         });
       }
       if (cmd === 'generate_ed25519_keypair') return Promise.resolve({ publicKeyHex: '11'.repeat(32), secretKeyHex: '22'.repeat(32) });
-      if (cmd === 'verify_update_manifest') return Promise.resolve({ valid: false, currentVersion: '1.3.0', latestVersion: '1.3.0', updateAvailable: false, message: 'Update checker disabled in APP_E2E test mode' });
+      if (cmd === 'verify_update_manifest') return Promise.resolve({ valid: false, currentVersion: '1.5.0', latestVersion: '1.5.0', updateAvailable: false, message: 'Update checker disabled in APP_E2E test mode' });
       if (cmd === 'plugin:window|is_maximized') return Promise.resolve(false);
       return Promise.resolve(null);
     }
@@ -186,16 +186,7 @@ def build_ui_fallback_init_script() -> str:
 
 
 def exercise_all_ui_screens(page, shots: ScreenshotHelper, results: Dict[str, Any], e2e_data_dir: Path | None) -> None:
-    # 1. Command Palette + CreateView
-    t_inp = time.monotonic()
-    page.keyboard.press("Control+k")
-    page.get_by_test_id("command-palette").wait_for(state="visible", timeout=3000)
-    results["perf_metrics"]["command_palette_open_ms"] = round((time.monotonic() - t_inp) * 1000, 1)
-    shots.capture(page, "01_command_palette", save_baseline=True)
-    page.keyboard.press("Escape")
-    page.get_by_test_id("command-palette").wait_for(state="hidden", timeout=3000)
-
-    # CreateView
+    # 1. CreateView (default landing)
     page.get_by_test_id("sidebar-nav-create").click()
     page.get_by_test_id("create-view").wait_for(state="visible", timeout=3000)
     results["dom_scans"].append(scan_dom(page, "create_empty"))
@@ -267,14 +258,11 @@ def exercise_all_ui_screens(page, shots: ScreenshotHelper, results: Dict[str, An
     results["dom_scans"].append(scan_dom(page, "history_view"))
     shots.capture(page, "11_history_view", save_baseline=True)
 
-    # ToolsView (6 tabs)
-    page.keyboard.press("Control+k")
-    page.get_by_test_id("command-palette").wait_for(state="visible", timeout=3000)
-    page.get_by_test_id("command-palette-search").click()
-    page.keyboard.type("Checksum")
-    page.keyboard.press("Enter")
+    # ToolsView (5 tabs, opened from Queue -> Alat tambahan)
+    page.get_by_test_id("sidebar-nav-queue").click()
+    page.get_by_test_id("queue-tools-btn").click()
     page.get_by_test_id("tools-view").wait_for(state="visible", timeout=3000)
-    for tname in ["checksum", "test", "convert", "merge", "benchmark", "security"]:
+    for tname in ["checksum", "test", "convert", "merge", "security"]:
         page.get_by_test_id(f"tools-tabs-{tname}").click()
         page.wait_for_timeout(150)
         results["dom_scans"].append(scan_dom(page, f"tools_{tname}"))

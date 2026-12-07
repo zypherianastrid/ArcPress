@@ -1,4 +1,4 @@
-"""Verification suite for ArchivePeak Stage 3 (Rust engine, security guards, ts-rs bindings, and TS build)."""
+"""Verification suite for ArcPress Stage 3 (Rust engine, security guards, ts-rs bindings, and TS build)."""
 
 from __future__ import annotations
 

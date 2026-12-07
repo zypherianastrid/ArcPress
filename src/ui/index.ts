@@ -93,14 +93,11 @@ export {
   ConfirmDialog,
   ContextMenu,
   Popover,
-  CommandPalette,
   type DrawerProps,
   type ConfirmDialogProps,
   type ContextMenuProps,
   type ContextMenuItem,
   type PopoverProps,
-  type CommandPaletteProps,
-  type CommandItem,
 } from './overlay/Overlays';
 
 // Data

@@ -14,6 +14,7 @@ export interface ButtonProps {
   size?: ButtonSize;
   icon?: IconName;
   shortcut?: string;
+  active?: boolean;
   disabled?: boolean;
   loading?: boolean;
   onClick?: () => void;
@@ -30,6 +31,7 @@ export const Button = forwardRef<HTMLElement, ButtonProps>(function Button(
     size = 'md',
     icon,
     shortcut,
+    active = false,
     disabled = false,
     loading = false,
     onClick,
@@ -57,6 +59,7 @@ export const Button = forwardRef<HTMLElement, ButtonProps>(function Button(
       data-testid={testId}
       data-variant={variant}
       data-size={size}
+      data-active={active ? 'true' : undefined}
       className={`ap-btn ${className ?? ''}`}
       style={style}
       onClick={activate}

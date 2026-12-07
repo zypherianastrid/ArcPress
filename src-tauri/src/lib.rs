@@ -85,6 +85,6 @@ pub fn run() {
 
     // [OPTIMASI-01] Log fatal runtime startup error cleanly instead of uninformative expect panic
     if let Err(err) = builder.run(tauri::generate_context!()) {
-        eprintln!("ArchivePeak failed to start: {err}");
+        eprintln!("ArcPress failed to start: {err}");
     }
 }

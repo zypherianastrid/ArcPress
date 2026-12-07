@@ -9,7 +9,7 @@
     --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
     --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
     --ease-standard: cubic-bezier(0.2, 0, 0, 1);
-    --ease-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
+    --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 
     /* Interactive Press Scale */
     --press-scale: 0.97;

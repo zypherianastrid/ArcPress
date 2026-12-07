@@ -162,7 +162,7 @@ fn write_native_rar5_archive(
 ) -> Result<CreateResult, ArchiveError> {
     if opts.password.as_deref().is_some_and(|p| !p.is_empty()) {
         return Err(ArchiveError::UnsupportedFormat(
-            "Enkripsi password untuk membuat .rar membutuhkan WinRAR CLI (Rar.exe); gunakan format 7z atau ZIP untuk enkripsi AES-256 bawaan.".into(),
+            "Enkripsi password untuk membuat .rar tidak didukung pada engine native RAR5; gunakan format 7z atau ZIP untuk enkripsi AES-256.".into(),
         ));
     }
 
@@ -281,29 +281,7 @@ fn write_native_rar5_archive(
     })
 }
 
-fn find_winrar_cli() -> Option<PathBuf> {
-    #[cfg(target_os = "windows")]
-    {
-        for candidate in [
-            r"C:\Program Files\WinRAR\Rar.exe",
-            r"C:\Program Files (x86)\WinRAR\Rar.exe",
-        ] {
-            let p = PathBuf::from(candidate);
-            if p.is_file() {
-                return Some(p);
-            }
-        }
-        if let Some(path_var) = std::env::var_os("PATH") {
-            for dir in std::env::split_paths(&path_var) {
-                let candidate = dir.join("Rar.exe");
-                if candidate.is_file() {
-                    return Some(candidate);
-                }
-            }
-        }
-    }
-    None
-}
+// Native RAR5 writer is always used regardless of whether WinRAR is installed.
 
 struct RarSourceGuard {
     path: PathBuf,
@@ -317,7 +295,7 @@ impl RarSourceGuard {
             let mut mv = MultiVolumeReader::open(archive_path)?;
             let total_len = mv.total_len();
             let mut tmp = tempfile::Builder::new()
-                .prefix("archivepeak-rar-")
+                .prefix("arcpress-rar-")
                 .suffix(".rar")
                 .tempfile()?;
             std::io::copy(&mut mv, tmp.as_file_mut())?;
@@ -428,83 +406,7 @@ impl ArchiveFormat for RarEngine {
         opts: &CreateArchiveOptions,
         ctx: &JobContext,
     ) -> Result<CreateResult, ArchiveError> {
-        let Some(rar_cli) = find_winrar_cli() else {
-            return write_native_rar5_archive(opts, ctx);
-        };
-
-        ctx.check_point()?;
-        let out_path = Path::new(&opts.output_path);
-        if let Some(parent) = out_path.parent() {
-            if !parent.as_os_str().is_empty() {
-                fs::create_dir_all(parent)?;
-            }
-        }
-
-        let input_bytes: u64 = opts
-            .sources
-            .iter()
-            .filter_map(|s| fs::metadata(s).ok())
-            .map(|m| m.len())
-            .sum();
-
-        #[cfg(target_os = "windows")]
-        let output = {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            let mut cmd = std::process::Command::new(&rar_cli);
-            cmd.creation_flags(CREATE_NO_WINDOW);
-            cmd.arg("a")
-                .arg("-r")
-                .arg("-ep1")
-                .arg("-idq")
-                .arg(format!("-m{}", opts.level.min(5)));
-            if opts.solid_archive {
-                cmd.arg("-s");
-            }
-            if let Some(pw) = opts.password.as_deref().filter(|p| !p.is_empty()) {
-                if opts.encrypt_filenames {
-                    cmd.arg(format!("-hp{pw}"));
-                } else {
-                    cmd.arg(format!("-p{pw}"));
-                }
-            }
-            if opts.split_volume_bytes >= 1024 {
-                cmd.arg(format!("-v{}k", opts.split_volume_bytes / 1024));
-            }
-            cmd.arg("--").arg(out_path);
-            for src in &opts.sources {
-                cmd.arg(src);
-            }
-            cmd.output().map_err(ArchiveError::Io)?
-        };
-        #[cfg(not(target_os = "windows"))]
-        let output = std::process::Command::new(&rar_cli)
-            .arg("a")
-            .arg("-r")
-            .arg(out_path)
-            .args(&opts.sources)
-            .output()
-            .map_err(ArchiveError::Io)?;
-
-        if !output.status.success() {
-            let msg = String::from_utf8_lossy(&output.stderr).trim().to_string();
-            return Err(ArchiveError::Internal(if msg.is_empty() {
-                "Rar.exe failed to create archive".into()
-            } else {
-                msg
-            }));
-        }
-
-        let output_bytes = fs::metadata(out_path).map(|m| m.len()).unwrap_or(0);
-        remove_sources_if_requested(&opts.sources, opts.delete_source_after);
-        ctx.report_progress(input_bytes.max(1), input_bytes.max(1), Some(&opts.output_path));
-
-        Ok(CreateResult {
-            output_path: opts.output_path.clone(),
-            entries_written: opts.sources.len(),
-            input_bytes,
-            output_bytes,
-        })
+        write_native_rar5_archive(opts, ctx)
     }
 
     fn extract(
@@ -753,7 +655,7 @@ mod tests {
         fs::create_dir_all(&nested).unwrap();
         let f1 = src_dir.join("hello.txt");
         let f2 = nested.join("data.bin");
-        fs::write(&f1, b"Hello ArchivePeak RAR5!\n").unwrap();
+        fs::write(&f1, b"Hello ArcPress RAR5!\n").unwrap();
         let payload: Vec<u8> = (0..4096).map(|i| (i % 251) as u8).collect();
         fs::write(&f2, &payload).unwrap();
 
@@ -811,7 +713,7 @@ mod tests {
             .expect("extract created rar5");
         assert_eq!(
             fs::read(extract_dir.join("project").join("hello.txt")).unwrap(),
-            b"Hello ArchivePeak RAR5!\n"
+            b"Hello ArcPress RAR5!\n"
         );
         assert_eq!(
             fs::read(extract_dir.join("project").join("sub").join("data.bin")).unwrap(),
@@ -854,7 +756,7 @@ mod tests {
     fn lists_and_extracts_byte_split_rar_001() {
         let tmp = TempDir::new().unwrap();
         let src_file = tmp.path().join("notes.txt");
-        let content = "ArchivePeak byte-split RAR5 volume payload\n".repeat(120);
+        let content = "ArcPress byte-split RAR5 volume payload\n".repeat(120);
         fs::write(&src_file, content.as_bytes()).unwrap();
 
         let out_rar = tmp.path().join("notes.rar");

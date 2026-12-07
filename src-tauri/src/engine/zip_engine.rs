@@ -1151,7 +1151,7 @@ mod tests {
         let tmp = TempDir::new().expect("tempdir");
         let src_dir = tmp.path().join("src");
         fs::create_dir_all(src_dir.join("sub")).unwrap();
-        fs::write(src_dir.join("hello.txt"), b"Hello ArchivePeak ZIP!").unwrap();
+        fs::write(src_dir.join("hello.txt"), b"Hello ArcPress ZIP!").unwrap();
         fs::write(src_dir.join("sub/data.json"), br#"{"ok":true}"#).unwrap();
         fs::write(src_dir.join("ignore.log"), b"ignored").unwrap();
 
@@ -1213,7 +1213,7 @@ mod tests {
         assert!(ext_res.entries_extracted >= 2);
         assert_eq!(
             fs::read(extract_dir.join("src/hello.txt")).unwrap(),
-            b"Hello ArchivePeak ZIP!"
+            b"Hello ArcPress ZIP!"
         );
     }
 
@@ -1353,7 +1353,7 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let src = tmp.path().join("bundle");
         fs::create_dir_all(&src).unwrap();
-        fs::write(src.join("config.json"), br#"{"name":"ArchivePeak","v":1}"#).unwrap();
+        fs::write(src.join("config.json"), br#"{"name":"ArcPress","v":1}"#).unwrap();
         fs::write(src.join("notes.txt"), b"Initial note").unwrap();
 
         let archive = tmp.path().join("edit.zip");
@@ -1385,7 +1385,7 @@ mod tests {
             .preview_entry(&archive, "bundle/config.json", &SecurityLimits::default(), None)
             .expect("preview json");
         assert_eq!(preview.kind, PreviewKind::Json);
-        assert!(preview.text_content.unwrap().contains("\"ArchivePeak\""));
+        assert!(preview.text_content.unwrap().contains("\"ArcPress\""));
 
         // Add new file
         let extra = tmp.path().join("extra.md");
@@ -1519,12 +1519,12 @@ mod tests {
             )
             .expect("create zip");
 
-        ZipEngine::set_zip_comment(&archive, "ArchivePeak Sprint 2 Comment").expect("set comment");
+        ZipEngine::set_zip_comment(&archive, "ArcPress Sprint 2 Comment").expect("set comment");
         let file = File::open(&archive).unwrap();
         let zr = ZipArchive::new(BufReader::new(file)).unwrap();
         assert_eq!(
             String::from_utf8_lossy(zr.comment()).as_ref(),
-            "ArchivePeak Sprint 2 Comment"
+            "ArcPress Sprint 2 Comment"
         );
     }
 

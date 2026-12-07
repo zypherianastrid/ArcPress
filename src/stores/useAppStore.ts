@@ -7,7 +7,7 @@ import {
 } from '@/ipc/archive';
 import { isTauriRuntime } from '@/utils/env';
 
-export type NavSection = 'create' | 'extract' | 'browse' | 'queue' | 'history' | 'settings' | 'tools' | 'showcase';
+export type NavSection = 'create' | 'extract' | 'browse' | 'queue' | 'history' | 'settings' | 'tools';
 export type ThemeMode = 'dark' | 'light' | 'system';
 export type AccentPreset = 'windows' | 'blue' | 'emerald' | 'violet' | 'amber' | 'rose';
 export type DensityMode = 'comfortable' | 'compact';
@@ -69,9 +69,26 @@ export interface PersistedSettings {
   multiGpuEnabled: boolean;
 }
 
-const SETTINGS_STORAGE_KEY = 'archivepeak.settings.v1';
-const CUSTOM_PRESETS_STORAGE_KEY = 'archivepeak.customPresets.v1';
-const BACKUP_PROFILES_STORAGE_KEY = 'archivepeak.backupProfiles.v1';
+const SETTINGS_STORAGE_KEY = 'arcpress.settings.v1';
+const CUSTOM_PRESETS_STORAGE_KEY = 'arcpress.customPresets.v1';
+const BACKUP_PROFILES_STORAGE_KEY = 'arcpress.backupProfiles.v1';
+const LEGACY_SETTINGS_KEY = 'archivepeak.settings.v1';
+const LEGACY_CUSTOM_PRESETS_KEY = 'archivepeak.customPresets.v1';
+const LEGACY_BACKUP_PROFILES_KEY = 'archivepeak.backupProfiles.v1';
+
+function readStorageWithLegacyMigration(primaryKey: string, legacyKey: string): string | null {
+  const current = window.localStorage.getItem(primaryKey);
+  if (current !== null) return current;
+  const legacy = window.localStorage.getItem(legacyKey);
+  if (legacy !== null) {
+    try {
+      window.localStorage.setItem(primaryKey, legacy);
+    } catch {
+      // Ignore storage quota errors cleanly
+    }
+  }
+  return legacy;
+}
 
 const VALID_THEMES = new Set<ThemeMode>(['dark', 'light', 'system']);
 const VALID_ACCENTS = new Set<AccentPreset>(['windows', 'blue', 'emerald', 'violet', 'amber', 'rose']);
@@ -112,7 +129,7 @@ export const DEFAULT_SETTINGS: PersistedSettings = {
 function loadPersistedSettings(): PersistedSettings {
   if (typeof window === 'undefined') return DEFAULT_SETTINGS;
   try {
-    const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
+    const raw = readStorageWithLegacyMigration(SETTINGS_STORAGE_KEY, LEGACY_SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
     const p = JSON.parse(raw) as Partial<PersistedSettings>;
     return {
@@ -204,7 +221,7 @@ function savePersistedSettings(next: PersistedSettings): void {
 function loadCustomPresets(): CustomCompressionPreset[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = window.localStorage.getItem(CUSTOM_PRESETS_STORAGE_KEY);
+    const raw = readStorageWithLegacyMigration(CUSTOM_PRESETS_STORAGE_KEY, LEGACY_CUSTOM_PRESETS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -238,7 +255,7 @@ function saveCustomPresetsToStorage(presets: CustomCompressionPreset[]): void {
 function loadBackupProfiles(): ScheduledBackupProfile[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = window.localStorage.getItem(BACKUP_PROFILES_STORAGE_KEY);
+    const raw = readStorageWithLegacyMigration(BACKUP_PROFILES_STORAGE_KEY, LEGACY_BACKUP_PROFILES_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -297,7 +314,6 @@ function extractPersisted(state: PersistedSettings): PersistedSettings {
 interface AppState extends PersistedSettings {
   activeNav: NavSection;
   isMaximized: boolean;
-  commandPaletteOpen: boolean;
   runtimeMeta: AppRuntimeMeta;
   setActiveNav: (nav: NavSection) => void;
   setTheme: (theme: ThemeMode) => void;
@@ -332,7 +348,6 @@ interface AppState extends PersistedSettings {
   markBackupRun: (id: string) => void;
   deleteBackupProfile: (id: string) => void;
   setIsMaximized: (maximized: boolean) => void;
-  setCommandPaletteOpen: (open: boolean) => void;
   setRuntimeMeta: (meta: AppRuntimeMeta) => void;
 }
 
@@ -364,9 +379,8 @@ export const useAppStore = create<AppState>((set) => {
     backupProfiles: initialBackupProfiles,
     activeNav: 'create',
     isMaximized: false,
-    commandPaletteOpen: false,
     runtimeMeta: {
-      version: '1.4.0',
+      version: '1.5.0',
       platform: 'windows',
       arch: 'x86_64',
       threads: 8,
@@ -399,6 +413,7 @@ export const useAppStore = create<AppState>((set) => {
       if (typeof window !== 'undefined') {
         try {
           window.localStorage.removeItem(SETTINGS_STORAGE_KEY);
+          window.localStorage.removeItem(LEGACY_SETTINGS_KEY);
         } catch {
           // Ignore storage removal errors
         }
@@ -454,7 +469,6 @@ export const useAppStore = create<AppState>((set) => {
         return { backupProfiles: next };
       }),
     setIsMaximized: (isMaximized) => set({ isMaximized }),
-    setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
     setRuntimeMeta: (runtimeMeta) => set({ runtimeMeta }),
   };
 });

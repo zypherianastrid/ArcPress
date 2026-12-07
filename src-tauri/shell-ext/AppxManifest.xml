@@ -9,14 +9,14 @@
   IgnorableNamespaces="uap rescap desktop4 desktop5 com">
 
   <Identity
-    Name="ArchivePeak.ShellExtension"
-    Publisher="CN=ArchivePeak"
+    Name="ArcPress.ShellExtension"
+    Publisher="CN=ArcPress"
     Version="1.3.0.0" />
 
   <Properties>
-    <DisplayName>ArchivePeak Shell Extension</DisplayName>
-    <PublisherDisplayName>ArchivePeak</PublisherDisplayName>
-    <Logo>archivepeak.ico</Logo>
+    <DisplayName>ArcPress Shell Extension</DisplayName>
+    <PublisherDisplayName>ArcPress</PublisherDisplayName>
+    <Logo>arcpress.ico</Logo>
     <uap:SupportedUsers>multiple</uap:SupportedUsers>
   </Properties>
 
@@ -30,32 +30,32 @@
 
   <Applications>
     <Application
-      Id="ArchivePeak"
-      Executable="archivepeak.exe"
+      Id="ArcPress"
+      Executable="arcpress.exe"
       EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="ArchivePeak"
-        Description="ArchivePeak Fast File Archiver &amp; Compressor"
+        DisplayName="ArcPress"
+        Description="ArcPress Fast File Archiver &amp; Compressor"
         BackgroundColor="transparent"
-        Square150x150Logo="archivepeak.ico"
-        Square44x44Logo="archivepeak.ico" />
+        Square150x150Logo="arcpress.ico"
+        Square44x44Logo="arcpress.ico" />
       <Extensions>
         <desktop4:Extension Category="windows.fileExplorerContextMenus">
           <desktop4:FileExplorerContextMenus>
             <desktop5:ItemType Type="*">
-              <desktop5:Verb Id="ArchivePeakCommand" Clsid="7A9A14D9-7E31-4B52-9C01-A2C8E4B70101" />
+              <desktop5:Verb Id="ArcPressCommand" Clsid="7A9A14D9-7E31-4B52-9C01-A2C8E4B70101" />
             </desktop5:ItemType>
             <desktop5:ItemType Type="Directory">
-              <desktop5:Verb Id="ArchivePeakCommandDir" Clsid="7A9A14D9-7E31-4B52-9C01-A2C8E4B70101" />
+              <desktop5:Verb Id="ArcPressCommandDir" Clsid="7A9A14D9-7E31-4B52-9C01-A2C8E4B70101" />
             </desktop5:ItemType>
           </desktop4:FileExplorerContextMenus>
         </desktop4:Extension>
         <com:Extension Category="windows.comServer">
           <com:ComServer>
-            <com:SurrogateServer DisplayName="ArchivePeak IExplorerCommand">
+            <com:SurrogateServer DisplayName="ArcPress IExplorerCommand">
               <com:Class
                 Id="7A9A14D9-7E31-4B52-9C01-A2C8E4B70101"
-                Path="archivepeak_shell.dll"
+                Path="arcpress_shell.dll"
                 ThreadingModel="Apartment" />
             </com:SurrogateServer>
           </com:ComServer>

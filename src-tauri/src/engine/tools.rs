@@ -679,7 +679,7 @@ pub fn sign_file_ed25519(file_path: &Path, secret_hex: &str) -> Result<Ed25519Si
     );
     let pk = crate::security::ed25519::public_key_from_seed(&seed);
     let sums = compute_file_checksums(file_path, None)?;
-    let msg = format!("archivepeak-ed25519-v1:{}", sums.blake3);
+    let msg = format!("arcpress-ed25519-v1:{}", sums.blake3);
     let sig = crate::security::ed25519::sign_message(msg.as_bytes(), &seed);
 
     let pk_hex = crate::security::ed25519::bytes_to_hex(&pk);
@@ -735,7 +735,7 @@ pub fn verify_file_ed25519(
         .map_err(ArchiveError::IntegrityFailed)?;
 
     let sums = compute_file_checksums(file_path, None)?;
-    let msg = format!("archivepeak-ed25519-v1:{}", sums.blake3);
+    let msg = format!("arcpress-ed25519-v1:{}", sums.blake3);
     let digest_match = sums.blake3.eq_ignore_ascii_case(&env.blake3);
     let sig_valid = crate::security::ed25519::verify_signature(msg.as_bytes(), &sig, &pk);
     let valid = digest_match && sig_valid;
@@ -907,7 +907,7 @@ pub fn verify_signed_update_manifest(
     let sig = crate::security::ed25519::hex_to_fixed::<64>(&env.signature_hex)
         .map_err(ArchiveError::IntegrityFailed)?;
 
-    let canonical = format!("archivepeak-update-v1|{}|{}", env.version.trim(), env.download_url.trim());
+    let canonical = format!("arcpress-update-v1|{}|{}", env.version.trim(), env.download_url.trim());
     let valid = crate::security::ed25519::verify_signature(canonical.as_bytes(), &sig, &pk);
     let update_available =
         valid && parse_semver_tuple(&env.version) > parse_semver_tuple(current_version);
@@ -922,7 +922,7 @@ pub fn verify_signed_update_manifest(
         } else if update_available {
             format!("Signed update v{} available ({})", env.version, env.notes)
         } else {
-            format!("ArchivePeak v{} is up to date (signature verified)", current_version)
+            format!("ArcPress v{} is up to date (signature verified)", current_version)
         },
     })
 }
@@ -1080,7 +1080,7 @@ pub fn run_compression_benchmark(
         }
         None => {
             let synthetic = tmp.path().join("benchmark-sample.bin");
-            let pattern = b"ArchivePeak benchmark sample data: JSON {\"ok\":true,\"items\":[1,2,3]} \n";
+            let pattern = b"ArcPress benchmark sample data: JSON {\"ok\":true,\"items\":[1,2,3]} \n";
             let mut buf = Vec::with_capacity(2 * 1024 * 1024);
             let mut state: u32 = 0x9E37_79B9;
             while buf.len() < 2 * 1024 * 1024 {
@@ -1190,7 +1190,7 @@ mod tests {
     fn checksum_computes_and_compares_hashes() {
         let tmp = TempDir::new().unwrap();
         let f = tmp.path().join("sample.txt");
-        fs::write(&f, b"ArchivePeak checksum test").unwrap();
+        fs::write(&f, b"ArcPress checksum test").unwrap();
 
         let res = compute_file_checksums(&f, None).expect("checksum");
         assert_eq!(res.blake3.len(), 64);
@@ -1303,8 +1303,8 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let file_a = tmp.path().join("good.bin");
         let file_b = tmp.path().join("bad.bin");
-        fs::write(&file_a, b"archivepeak-good").unwrap();
-        fs::write(&file_b, b"archivepeak-bad").unwrap();
+        fs::write(&file_a, b"arcpress-good").unwrap();
+        fs::write(&file_b, b"arcpress-bad").unwrap();
 
         let sum_a = compute_file_checksums(&file_a, None).unwrap();
         let manifest = tmp.path().join("CHECKSUMS.sha256");
@@ -1335,7 +1335,7 @@ mod tests {
     fn ed25519_apsig_cascade_vault_backup_and_update_verifier_work_end_to_end() {
         let tmp = TempDir::new().unwrap();
         let payload = tmp.path().join("release.zip");
-        fs::write(&payload, b"ArchivePeak Sprint 4 signed release bundle").unwrap();
+        fs::write(&payload, b"ArcPress Sprint 4 signed release bundle").unwrap();
 
         // 1. Ed25519 sign + verify + tamper
         let kp = generate_ed25519_keypair_hex();
@@ -1383,13 +1383,13 @@ mod tests {
         assert_eq!(b2.pruned_count, 1);
 
         // 4. Signed offline updater manifest verification
-        let canonical = "archivepeak-update-v1|1.1.0|https://example.invalid/ArchivePeak_1.1.0.exe";
+        let canonical = "arcpress-update-v1|1.1.0|https://example.invalid/ArcPress_1.1.0.exe";
         let seed_bytes = crate::security::ed25519::hex_to_fixed::<32>(&kp.secret_key_hex).unwrap();
         let upd_sig = crate::security::ed25519::bytes_to_hex(
             &crate::security::ed25519::sign_message(canonical.as_bytes(), &seed_bytes),
         );
         let manifest_json = format!(
-            r#"{{"version":"1.1.0","downloadUrl":"https://example.invalid/ArchivePeak_1.1.0.exe","notes":"Security patch","publicKeyHex":"{}","signatureHex":"{}"}}"#,
+            r#"{{"version":"1.1.0","downloadUrl":"https://example.invalid/ArcPress_1.1.0.exe","notes":"Security patch","publicKeyHex":"{}","signatureHex":"{}"}}"#,
             kp.public_key_hex, upd_sig
         );
         let upd_ok = verify_signed_update_manifest("1.0.0", &manifest_json, Some(&kp.public_key_hex))

@@ -1,4 +1,4 @@
-"""DOM, accessibility (axe-core), layout, and custom-UI-rule scanner for ArchivePeak QA."""
+"""DOM, accessibility (axe-core), layout, and custom-UI-rule scanner for ArcPress QA."""
 
 from __future__ import annotations
 

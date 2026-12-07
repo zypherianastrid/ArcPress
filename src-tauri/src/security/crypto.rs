@@ -208,7 +208,7 @@ mod tests {
     fn argon2_aes256_gcm_roundtrip_and_wrong_password() {
         let secret = SecretString::new("RahasiaKuat#2026".into());
         let wrong = SecretString::new("SalahPassword".into());
-        let data = b"ArchivePeak encrypted payload";
+        let data = b"ArcPress encrypted payload";
 
         let encrypted = encrypt_bytes_aes256(data, &secret).expect("encrypt");
         assert_ne!(encrypted.as_slice(), data);

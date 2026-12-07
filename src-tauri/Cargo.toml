@@ -1,12 +1,12 @@
 [package]
-name = "archivepeak"
-version = "1.4.0"
-description = "ArchivePeak — Fast, secure, modern file archiver and compressor"
-authors = ["ArchivePeak Contributors"]
+name = "arcpress"
+version = "1.5.0"
+description = "ArcPress — Fast, secure, modern file archiver and compressor"
+authors = ["ArcPress Contributors"]
 edition = "2021"
 
 [lib]
-name = "archivepeak_lib"
+name = "arcpress_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

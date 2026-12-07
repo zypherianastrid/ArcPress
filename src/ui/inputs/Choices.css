@@ -163,13 +163,16 @@
       box-shadow var(--duration-fast) var(--ease-out);
   }
 
-  .ap-slider-track:hover:not([aria-disabled='true']) .ap-slider-thumb,
-  .ap-slider-track[data-dragging='true'] .ap-slider-thumb {
-    transform: scale(1.14);
-    box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 22%, transparent);
+  .ap-slider-track:hover:not([aria-disabled='true']) .ap-slider-thumb {
+    transform: scale(1.1);
   }
 
-  /* SegmentedControl - matches UI ArchivePeak Baru .sg pill */
+  .ap-slider-track[data-dragging='true'] .ap-slider-thumb {
+    transform: scale(1.12);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
+  }
+
+  /* SegmentedControl - matches UI ArcPress .sg pill */
   .ap-segmented {
     display: inline-flex;
     flex-wrap: wrap;
@@ -184,16 +187,23 @@
 
   .ap-segmented.ap-format-segmented {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     width: 100%;
     border-radius: var(--radius-md);
-    padding: 4px;
-    gap: 4px;
+    padding: 3px;
+    gap: 2px;
   }
 
   .ap-segmented.ap-format-segmented .ap-segmented-item {
+    flex: 1 1 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 28px;
     border-radius: 8px;
-    padding: 6px 10px;
+    padding: 5px 5px;
+    font-size: var(--text-xs);
+    text-align: center;
   }
 
   .ap-segmented-item {

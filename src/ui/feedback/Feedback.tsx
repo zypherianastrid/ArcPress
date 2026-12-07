@@ -163,6 +163,7 @@ export interface EmptyStateProps {
   description: string;
   chips?: string[];
   action?: React.ReactNode;
+  surface?: 'default' | 'dropzone' | 'quiet';
   'data-testid'?: string;
 }
 
@@ -172,10 +173,11 @@ export function EmptyState({
   description,
   chips,
   action,
+  surface = 'default',
   'data-testid': testId,
 }: EmptyStateProps) {
   return (
-    <Box className="ap-empty-state" data-testid={testId}>
+    <Box className="ap-empty-state" data-surface={surface} data-testid={testId}>
       <Box className="ap-empty-icon" aria-hidden="true">
         <Icon name={icon} size={22} />
       </Box>

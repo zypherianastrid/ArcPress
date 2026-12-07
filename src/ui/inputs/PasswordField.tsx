@@ -86,7 +86,7 @@ export function PasswordField({
           onClick={() => setVisible((v) => !v)}
         />
       </Box>
-      {showStrengthMeter ? (
+      {showStrengthMeter && value.length > 0 ? (
         <Stack direction="row" gap="4px" className="ap-strength-bars" aria-hidden="true">
           {[1, 2, 3, 4].map((seg) => (
             <Box key={seg} className="ap-strength-seg">

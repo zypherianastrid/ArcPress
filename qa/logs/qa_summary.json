@@ -187,19 +187,6 @@
       "axeSeriousCritical": []
     },
     {
-      "view": "tools_benchmark",
-      "forbiddenCounts": {},
-      "duplicateIds": [],
-      "missingAlt": [],
-      "unlabeledInteractive": [],
-      "smallTargets": [],
-      "docOverflowX": false,
-      "scrollWidth": 1280,
-      "innerWidth": 1280,
-      "axeTotalViolations": 0,
-      "axeSeriousCritical": []
-    },
-    {
       "view": "tools_security",
       "forbiddenCounts": {},
       "duplicateIds": [],
@@ -292,12 +279,11 @@
     }
   ],
   "perf_metrics": {
-    "ui_boot_ms": 1433.0,
-    "command_palette_open_ms": 54.8
+    "ui_boot_ms": 1921.6
   },
   "console_errors": [],
   "page_errors": [],
   "security_warnings": [],
   "axe_serious_critical": 0,
-  "screenshots_count": 23
+  "screenshots_count": 21
 }

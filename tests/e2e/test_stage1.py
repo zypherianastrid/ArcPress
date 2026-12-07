@@ -1,4 +1,4 @@
-"""End-to-end Playwright verification for ArchivePeak Stage 1."""
+"""End-to-end Playwright verification for ArcPress Stage 1."""
 
 from __future__ import annotations
 
@@ -91,14 +91,15 @@ def run_stage1_checks() -> None:
             assert tb_box is not None and abs(tb_box["height"] - 48.0) <= 1.0, (
                 f"Expected TitleBar height ~48px, got {tb_box}"
             )
-            assert "ArchivePeak" in titlebar.inner_text()
-            assert "Arsip baru" in titlebar.inner_text()
+            assert titlebar.inner_text().strip() == "ArcPress", (
+                f"Expected only ArcPress in TitleBar without tab subtitle, got: {titlebar.inner_text()!r}"
+            )
+            assert page.locator("[data-testid='titlebar-command-trigger']").count() == 0
 
-            cmd_trigger = page.get_by_test_id("titlebar-command-trigger")
-            assert cmd_trigger.get_attribute("role") == "button"
-            assert cmd_trigger.get_attribute("tabindex") == "0"
-            assert "Cari perintah" in cmd_trigger.inner_text()
-            assert "Ctrl K" in cmd_trigger.inner_text()
+            # Light/Dark logo switches cleanly with theme
+            logo_img = page.locator(".ap-titlebar-logo img")
+            assert logo_img.count() == 1
+            assert "arcpress-icon-light.svg" in (logo_img.get_attribute("src") or "")
 
             # Window controls ARIA + keyboard accessibility
             for test_id in ["window-minimize", "window-maximize", "window-close"]:
@@ -123,12 +124,9 @@ def run_stage1_checks() -> None:
             restored_label = max_btn.get_attribute("aria-label")
             assert restored_label == initial_label, "Titlebar double-click should toggle maximize"
 
-            # Keyboard shortcut Ctrl+K opens & Escape closes command palette
+            # Ctrl+K does not open removed CommandPalette
             page.keyboard.press("Control+k")
-            palette = page.get_by_test_id("command-palette")
-            palette.wait_for(state="visible", timeout=2000)
-            page.keyboard.press("Escape")
-            palette.wait_for(state="hidden", timeout=2000)
+            assert page.locator("[data-testid='command-palette']").count() == 0
 
             # 4. Sidebar 6 items, centered active pill indicator across ALL tabs & keyboard navigation
             win_radius = page.evaluate(
@@ -170,18 +168,22 @@ def run_stage1_checks() -> None:
             browse_nav = page.get_by_test_id("sidebar-nav-browse")
             browse_nav.focus()
             page.keyboard.press("Space")
-            assert "Jelajah arsip" in titlebar.inner_text(), "TitleBar subtitle should reflect active section"
+            assert titlebar.inner_text().strip() == "ArcPress", (
+                f"TitleBar should remain clean without tab name, got: {titlebar.inner_text()!r}"
+            )
 
             # 5. Theme, density, reduced-motion, and language controls on shell preview (Settings tab)
             page.get_by_test_id("sidebar-nav-settings").click()
             page.get_by_test_id("preview-theme-dark").click()
             assert page.evaluate("document.documentElement.dataset.theme") == "dark"
+            assert "arcpress-icon.svg" in (logo_img.get_attribute("src") or "")
             dark_bg = page.evaluate(
                 "getComputedStyle(document.documentElement).getPropertyValue('--bg-app').trim().toLowerCase()"
             )
             assert dark_bg == "#0e0f12", f"Dark theme --bg-app mismatch: {dark_bg}"
             page.get_by_test_id("preview-theme-light").click()
             assert page.evaluate("document.documentElement.dataset.theme") == "light"
+            assert "arcpress-icon-light.svg" in (logo_img.get_attribute("src") or "")
             light_bg = page.evaluate(
                 "getComputedStyle(document.documentElement).getPropertyValue('--bg-app').trim().toLowerCase()"
             )

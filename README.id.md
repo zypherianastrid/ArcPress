@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="src-tauri/icons/icon.svg" width="96" height="96" alt="Logo ArchivePeak" />
+  <img src="src-tauri/icons/icon.svg" width="96" height="96" alt="Logo ArcPress" />
 </p>
 
-<h1 align="center">ArchivePeak</h1>
+<h1 align="center">ArcPress</h1>
 
 <p align="center">
   <strong>Aplikasi Manajer Arsip Modern, Berkecepatan Tinggi, &amp; Mengutamakan Keamanan untuk Windows x64</strong><br/>
@@ -14,8 +14,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/zypherianastrid/ArchivePeak/releases/latest">
-    <img src="https://img.shields.io/badge/Rilis-v1.4.0%20Windows%20x64-0067C0?style=for-the-badge&logo=windows" alt="Unduh Installer Windows x64 v1.4.0" />
+  <a href="https://github.com/zypherianastrid/ArcPress/releases/latest">
+    <img src="https://img.shields.io/badge/Rilis-v1.5.0%20Windows%20x64-0067C0?style=for-the-badge&logo=windows" alt="Unduh Installer Windows x64 v1.5.0" />
   </a>
   <img src="https://img.shields.io/badge/Tauri-v2-24C8D8?style=for-the-badge&logo=tauri" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Rust-Engine%20Native-DEA584?style=for-the-badge&logo=rust" alt="Rust Core" />
@@ -26,10 +26,15 @@
 
 ## Ringkasan
 
-**ArchivePeak** adalah software pengelola arsip desktop untuk Windows x64 yang dirancang untuk kecepatan tinggi dan UI tetap responsif pada file besar. Seluruh proses I/O file, kompresi, ekstraksi, kriptografi, checksum, serta komputasi GPU berjalan di backend native Rust, sedangkan antarmuka React + TypeScript berkomunikasi secara asinkron melalui Tauri IPC.
+**ArcPress** adalah software pengelola arsip desktop untuk Windows x64 yang dirancang untuk kecepatan tinggi dan UI tetap responsif pada file besar. Seluruh proses I/O file, kompresi, ekstraksi, kriptografi, checksum, serta komputasi GPU berjalan di backend native Rust, sedangkan antarmuka React + TypeScript berkomunikasi secara asinkron melalui Tauri IPC.
 
-### Fitur Utama (v1.4.0)
+### Fitur Utama (v1.5.0)
 
+- **Rebrand Total ArcPress &amp; Ikon Utama Light Adaptif (v1.5.0)**:
+  - **Rebrand Menyeluruh**: Nama aplikasi desktop, installer, ekstensi Explorer Windows 11, dan dokumentasi beralih penuh ke **ArcPress** (`ArcPress_1.5.0_x64-setup.exe`).
+  - **Ikon Utama Light + Switch Dark di Pengaturan**: Memakai `Arc-Press-Light.svg` sebagai ikon utama aplikasi, `.exe`/installer, favicon, dan tampilan default, sementara ikon gelap hanya dipakai pada TitleBar saat mode **Dark** diaktifkan di tab **Pengaturan**.
+- **Redesign UI/UX `/unslop` &amp; Antarmuka Lebih Ringkas (v1.5.0)**:
+  - **Bersih &amp; Bebas Tabrakan Layout**: Menghapus subjudul tab di TitleBar, Command Palette, Showcase UI, dropdown Metode kompresi, dan tab Benchmark; menambah scroll internal di panel Ekstrak agar tidak bertabrakan dengan footer; menyusun seluruh 5 format (`7z`, `ZIP`, `RAR`, `TAR.ZST`, `TAR.GZ`) dalam 1 baris sejajar; menyembunyikan meter password saat kosong; memisahkan empty state tenang dari area dropzone; menegaskan satu CTA primer per layar; menerapkan angka monospace `tabular-nums`; serta merapikan layout responsif `800×500`.
 - **Eksekusi Otomatis Sekali Klik di Mini-Window dari Klik Kanan Explorer (v1.4.0)**:
   - **Extract Here & Extract Here (Smart) Instan**: Klik kanan satu atau banyak file arsip lalu pilih **Extract Here** atau **Extract Here (Smart / Separate)** kini langsung membuka Mini-Window ringkas (`620×340` tunggal / `660×460` batch) dan **otomatis menjalankan ekstraksi** tanpa perlu klik berulang kali.
   - **Quick Compress Langsung Jalan**: Memilih **Compress to `.zip` / `.7z` / `.rar` / `.tar.zst`** langsung membuka Mini-Window dengan ukuran presisi dan mengeksekusi kompresi secara otomatis.
@@ -39,14 +44,14 @@
 - **Peningkatan Aksesibilitas, Target Klik & Kualitas Kode (v1.3.0)**:
   - Kontras warna WCAG 2 AA penuh (termasuk penyesuaian otomatis warna aksen Windows di tema Dark/Light), struktur ARIA `table -> rowgroup -> row` yang valid, target klik `>= 28px` di semua kontrol, subtitle TitleBar mode compact yang sesuai, lencana versi di tab Pengaturan, serta **0** warning kompilasi maupun `clippy -- -D warnings`.
 
-- **Redesign Antarmuka Light-Shell Modern & Warna Aksen Windows Dinamis**:
-  - Desain antarmuka baru dengan latar *soft-slate* (`#F6F7F9`), kartu putih beradius halus (`16px`–`20px`), tombol dan kontrol segmen berbentuk pill, bilah judul `48px` dengan pemicu *Command Palette*, serta sinkronisasi **Warna Aksen Windows Otomatis** mengikuti warna wallpaper/DWM (`#2A6F97` *steel-blue* sebagai fallback).
+- **Desain Light-Shell Bersih &amp; Warna Aksen Windows Dinamis**:
+  - Latar *soft-slate* (`#F6F7F9`), kartu putih beradius halus (`16px`–`20px`), tombol dan kontrol segmen berbentuk pill, bilah judul `48px` minimalis, serta sinkronisasi **Warna Aksen Windows Otomatis** mengikuti warna wallpaper/DWM (`#2A6F97` *steel-blue* sebagai fallback).
 - **Kompresi Batch & Ekstraksi Batch Multi-Seleksi dari Klik-Kanan Explorer**:
-  - **Batch Quick Compress (Arsip Terpisah per Item)**: Pilih banyak file atau folder sekaligus di Windows Explorer, klik kanan **ArchivePeak → Compress each to `.zip` / `.7z` / `.rar` / `.tar.zst`**, lalu kompres masing-masing menjadi arsip terpisah di tempat (atau gabungkan via `Add N items to archive...`).
+  - **Batch Quick Compress (Arsip Terpisah per Item)**: Pilih banyak file atau folder sekaligus di Windows Explorer, klik kanan **ArcPress → Compress each to `.zip` / `.7z` / `.rar` / `.tar.zst`**, lalu kompres masing-masing menjadi arsip terpisah di tempat (atau gabungkan via `Add N items to archive...`).
   - **Ekstraksi Batch**: Pilih banyak arsip lalu jalankan **Batch Extract Here**, **Batch Extract to separate folders**, atau **Batch Extract files...** dengan penggabungan multi-seleksi lintas proses (`MultiSelectModel=Player` > 15 item & `IExplorerCommand` Windows 11).
 - **Mini-Window Instan Tanpa Kedipan Putih (Zero White Flash)**: Klik ganda berkas `.zip`, `.rar`, `.7z`, `.7zip`, `.iso`, maupun arsip multi-part langsung menampilkan jendela ringkas yang sudah terukur rapi sebelum tampil di layar, lengkap dengan folder ekstrak otomatis di sebelah berkas asli.
 - **Buat `.rar` (RAR5) Native Tanpa WinRAR &amp; Dukungan Penuh `.iso`**:
-  - **Penulis &amp; Pembaca RAR5 Bawaan**: Membuat berkas `.rar` (RAR5 Store + CRC32 + stempel waktu Unix) secara langsung **tanpa perlu menginstal WinRAR (`Rar.exe`)** (otomatis mendelegasikan ke `Rar.exe` jika tersedia untuk `.rar` terkompresi/terenkripsi), beserta jelajah, pratinjau, uji integritas, dan ekstraksi RAR4/RAR5.
+  - **Penulis &amp; Pembaca RAR5 Bawaan**: Membuat berkas `.rar` (RAR5 Store + CRC32 + stempel waktu Unix) secara native di Rust **tanpa WinRAR (`Rar.exe`), termasuk saat WinRAR terpasang**, beserta jelajah, pratinjau, uji integritas, dan ekstraksi RAR4/RAR5.
   - **ISO 9660 + Joliet (UTF-16BE)**: Membuat, mengonversi, menggabung, menjelajah, pratinjau, uji integritas, dan mengekstrak image `.iso` secara native di Rust.
 - **Dukungan Penuh Arsip Multi-Part &amp; 7z ARM64**:
   - **7z Modern (`sevenz-rust2`)**: Mendukung `LZMA2`, filter **ARM64 (`0x0A`)**, `BCJ/BCJ2`, `PPMd`, `BZip2`, `Deflate`, `Zstd`, `LZ4`, `Brotli`, dan AES-256 (termasuk paket seperti WSA Magisk ARM64).
@@ -100,11 +105,11 @@
     <td><img src="docs/screenshots/06-settings-gpu-accel.png" alt="Pengaturan Akselerasi GPU" width="100%"/></td>
   </tr>
   <tr>
-    <td align="center"><strong>Benchmark Engine &amp; Uji Kernel GPU</strong></td>
+    <td align="center"><strong>Checksum &amp; Hasher Multi-Algoritma</strong></td>
     <td align="center"><strong>Ed25519 Signing &amp; Cascade Vault</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/04-tools-benchmark-gpu.png" alt="Benchmark & Kernel GPU" width="100%"/></td>
+    <td><img src="docs/screenshots/04-tools-checksum.png" alt="Checksum & Hasher" width="100%"/></td>
     <td><img src="docs/screenshots/05-tools-security.png" alt="Alat Keamanan" width="100%"/></td>
   </tr>
   <tr>
@@ -123,7 +128,7 @@
 |---|:---:|:---:|:---:|:---:|---|
 | **`.zip` / `.z01`** | Ya | Ya | Ya | Ya | SIMD Paralel (`zlib-rs` / Zstd / Bzip2 / Store), AES-256, Smart Auto-Store, split `.z01`+`.zip` |
 | **`.7z` / `.7zip`** | Ya | Ya | Ya | Target konversi | `sevenz-rust2` LZMA2, ARM64 `0x0A`/BCJ/PPMd/Brotli, AES-256 + enkripsi nama file, split `.001` |
-| **`.rar` / `.r00` / `.partN.rar`** | Ya | Ya | **RAR5 Native** | — | **Buat `.rar` (RAR5) tanpa WinRAR** (opsional `Rar.exe` untuk `.rar` terkompresi/password), RAR4/5 &amp; `.rar.001` |
+| **`.rar` / `.r00` / `.partN.rar`** | Ya | Ya | **RAR5 Native** | — | **Selalu memakai RAR5 native tanpa WinRAR**, mendukung RAR4/5 &amp; split `.rar.001` |
 | **`.iso`** | Ya | Ya | Ya | Target konversi | Pembaca &amp; penulis ISO 9660 + Joliet (UTF-16BE) murni Rust |
 | **`.tar`, `.tar.gz`, `.tar.bz2`, `.tar.xz`, `.tar.zst`** | Ya | Ya | Ya | Ya | Multi-thread `zstdmt` + `zlib-rs` SIMD |
 | **`.gz`, `.bz2`, `.xz`, `.zst`, `.lz4`** | Ya | Ya | Ya | — | Kompresi berkas tunggal + split `.001` &amp; deteksi magic bytes |
@@ -148,11 +153,11 @@ Diukur pada build Release (`opt-level = 3`, `lto = "fat"`, `codegen-units = 1`) 
 
 ## Unduh Installer (Windows 64-bit)
 
-Unduh installer resmi 64-bit (NSIS) berikon ArchivePeak beserta registrasi menu klik-kanan Explorer dari [**GitHub Releases (`v1.4.0`)**](https://github.com/zypherianastrid/ArchivePeak/releases/tag/v1.4.0):
+Unduh installer resmi 64-bit (NSIS) berikon ArcPress beserta registrasi menu klik-kanan Explorer dari [**GitHub Releases (`v1.5.0`)**](https://github.com/zypherianastrid/ArcPress/releases/tag/v1.5.0):
 
-- **`ArchivePeak_1.4.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
+- **`ArcPress_1.5.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
 
-> Catatan Akselerasi GPU: Deteksi CUDA Driver &amp; OpenCL, pre-screening/benchmark entropi di GPU, dan manajemen batas VRAM berjalan otomatis pada GPU yang mendukung. Kompresi stream lossless penuh di GPU via NVIDIA nvCOMP aktif otomatis apabila `nvcomp64*.dll` diletakkan di sebelah `archivepeak.exe` atau di `%CUDA_PATH%\bin`; bila belum terpasang, ArchivePeak beralih mulus ke CPU SIMD (`zlib-rs` AVX2 + `zstdmt`).
+> Catatan Akselerasi GPU: Deteksi CUDA Driver &amp; OpenCL, pre-screening/benchmark entropi di GPU, dan manajemen batas VRAM berjalan otomatis pada GPU yang mendukung. Kompresi stream lossless penuh di GPU via NVIDIA nvCOMP aktif otomatis apabila `nvcomp64*.dll` diletakkan di sebelah `arcpress.exe` atau di `%CUDA_PATH%\bin`; bila belum terpasang, ArcPress beralih mulus ke CPU SIMD (`zlib-rs` AVX2 + `zstdmt`).
 
 ---
 
@@ -167,7 +172,7 @@ cd src-tauri\shell-ext
 cargo build --release
 cd ..\..
 
-# 3. Jalankan seluruh uji backend Rust (107 test)
+# 3. Jalankan seluruh uji backend Rust (108 test)
 cd src-tauri
 cargo test --lib
 cd ..

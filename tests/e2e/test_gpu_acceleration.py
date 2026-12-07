@@ -87,24 +87,11 @@ def run_gpu_accel_checks() -> None:
             assert "Hybrid CPU + GPU" in page.get_by_test_id("settings-accel-mode").inner_text()
             assert "NVIDIA CUDA / nvCOMP" in page.get_by_test_id("settings-gpu-backend").inner_text()
 
-            # 2. ToolsView -> Benchmark tab GPU kernel test + hardware profile badge
-            page.keyboard.press("Control+k")
-            page.get_by_test_id("command-palette").wait_for(state="visible", timeout=2000)
-            search = page.get_by_test_id("command-palette-search")
-            search.click()
-            page.keyboard.type("Checksum")
-            page.keyboard.press("Enter")
+            # 2. Verify Benchmark tab is removed from ToolsView
+            page.get_by_test_id("sidebar-nav-queue").click()
+            page.get_by_test_id("queue-tools-btn").click()
             page.get_by_test_id("tools-view").wait_for(state="visible", timeout=3000)
-            page.get_by_test_id("tools-tabs-benchmark").click()
-
-            prof = page.get_by_test_id("tools-perf-profile")
-            prof.wait_for(state="visible", timeout=3000)
-            assert "GPU:" in prof.inner_text(), f"Expected GPU badge in profile: {prof.inner_text()}"
-
-            page.get_by_test_id("tools-gpu-bench-btn").click()
-            gpu_res = page.get_by_test_id("tools-gpu-bench-result")
-            gpu_res.wait_for(state="visible", timeout=3000)
-            assert "OpenCL C99 GPU Kernel" in gpu_res.inner_text()
+            assert page.locator("[data-testid='tools-tabs-benchmark']").count() == 0
             assert_zero_forbidden_native(page)
 
             assert not errors, f"Uncaught page errors: {errors}"

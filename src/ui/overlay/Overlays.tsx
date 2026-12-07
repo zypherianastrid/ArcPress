@@ -1,14 +1,11 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Box } from '@/ui/primitives/Box';
 import { Stack } from '@/ui/primitives/Stack';
 import { Text } from '@/ui/primitives/Text';
-import { Icon, type IconName } from '@/ui/primitives/Icon';
-import { Kbd } from '@/ui/primitives/Kbd';
 import { Divider } from '@/ui/primitives/LayoutPrimitives';
 import { ScrollArea } from '@/ui/primitives/ScrollArea';
 import { Button, IconButton } from '@/ui/inputs/Button';
-import { SearchField } from '@/ui/inputs/CompoundFields';
 import { usePresence } from '@/motion/useMotion';
 import { useModalFocusTrap } from './focusTrap';
 import { Modal } from './Modal';
@@ -314,148 +311,5 @@ export function Popover({
         </Box>
       ) : null}
     </Box>
-  );
-}
-
-/* ---------------- CommandPalette (Ctrl+K) ---------------- */
-
-export interface CommandItem {
-  id: string;
-  label: string;
-  category?: string;
-  icon?: IconName;
-  shortcut?: string;
-  onSelect: () => void;
-}
-
-export interface CommandPaletteProps {
-  open: boolean;
-  onClose: () => void;
-  commands: CommandItem[];
-  placeholder?: string;
-  emptyText?: string;
-  'data-testid'?: string;
-}
-
-export function CommandPalette({
-  open,
-  onClose,
-  commands,
-  placeholder = 'Cari perintah atau fitur…',
-  emptyText = 'Tidak ada perintah yang cocok.',
-  'data-testid': testId = 'command-palette',
-}: CommandPaletteProps) {
-  const [query, setQuery] = useState('');
-  const [selectedIdx, setSelectedIdx] = useState(0);
-  const panelRef = useRef<HTMLElement | null>(null);
-  const { isPresent, phase, onAnimationEnd } = usePresence(open, 160);
-
-  useModalFocusTrap(open, panelRef, onClose);
-
-  useEffect(() => {
-    if (open) {
-      setQuery('');
-      setSelectedIdx(0);
-    }
-  }, [open]);
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return commands;
-    return commands.filter(
-      (c) =>
-        c.label.toLowerCase().includes(q) ||
-        (c.category && c.category.toLowerCase().includes(q))
-    );
-  }, [commands, query]);
-
-  useEffect(() => {
-    setSelectedIdx(0);
-  }, [query]);
-
-  if (!isPresent || typeof document === 'undefined') return null;
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
-    if (e.key === 'ArrowDown' && filtered.length > 0) {
-      e.preventDefault();
-      setSelectedIdx((i) => (i + 1) % filtered.length);
-    } else if (e.key === 'ArrowUp' && filtered.length > 0) {
-      e.preventDefault();
-      setSelectedIdx((i) => (i - 1 + filtered.length) % filtered.length);
-    } else if (e.key === 'Enter' && filtered[selectedIdx]) {
-      e.preventDefault();
-      filtered[selectedIdx].onSelect();
-      onClose();
-    }
-  };
-
-  return createPortal(
-    <Box
-      className="ap-command-backdrop"
-      data-phase={phase}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <Box
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={placeholder}
-        tabIndex={-1}
-        data-phase={phase}
-        data-testid={testId}
-        className="ap-command-panel"
-        onAnimationEnd={onAnimationEnd}
-        onKeyDown={handleKeyDown}
-      >
-        <Box style={{ padding: '12px' }}>
-          <SearchField
-            value={query}
-            onChange={setQuery}
-            placeholder={placeholder}
-            data-testid={`${testId}-search`}
-          />
-        </Box>
-        <Divider />
-        <ScrollArea maxHeight="320px" style={{ padding: '8px' }}>
-          {filtered.length === 0 ? (
-            <Box style={{ padding: '20px', textAlign: 'center' }}>
-              <Text tone="muted">{emptyText}</Text>
-            </Box>
-          ) : (
-            <Stack gap="2px" role="listbox">
-              {filtered.map((cmd, idx) => (
-                <Box
-                  key={cmd.id}
-                  role="option"
-                  aria-selected={idx === selectedIdx}
-                  data-selected={idx === selectedIdx ? 'true' : 'false'}
-                  data-testid={`${testId}-item-${cmd.id}`}
-                  className="ap-command-item"
-                  onMouseEnter={() => setSelectedIdx(idx)}
-                  onClick={() => {
-                    cmd.onSelect();
-                    onClose();
-                  }}
-                >
-                  <Stack direction="row" align="center" gap="10px">
-                    <Icon name={cmd.icon ?? 'sparkles'} size={16} style={{ color: 'var(--text-muted)' }} />
-                    <Text>{cmd.label}</Text>
-                    {cmd.category ? (
-                      <Text variant="caption" tone="muted">
-                        · {cmd.category}
-                      </Text>
-                    ) : null}
-                  </Stack>
-                  {cmd.shortcut ? <Kbd>{cmd.shortcut}</Kbd> : null}
-                </Box>
-              ))}
-            </Stack>
-          )}
-        </ScrollArea>
-      </Box>
-    </Box>,
-    document.body
   );
 }

@@ -1,4 +1,4 @@
-"""End-to-end Playwright verification for ArchivePeak Stage 8 (SettingsView, persistence, i18n, OS toggles, reset)."""
+"""End-to-end Playwright verification for ArcPress Stage 8 (SettingsView, persistence, i18n, OS toggles, reset)."""
 
 from __future__ import annotations
 

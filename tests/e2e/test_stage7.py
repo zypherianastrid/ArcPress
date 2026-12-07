@@ -1,4 +1,4 @@
-"""End-to-end Playwright verification for ArchivePeak Stage 7 (Queue, History, Tools, CommandPalette)."""
+"""End-to-end Playwright verification for ArcPress Stage 7 (Queue, History, Tools)."""
 
 from __future__ import annotations
 
@@ -100,14 +100,9 @@ def run_stage7_checks() -> None:
             assert_zero_forbidden_native(page)
             assert page.locator("[data-testid^='history-row-']").count() >= 1
 
-            # 4. Open ToolsView via Ctrl+K CommandPalette
-            page.keyboard.press("Control+k")
-            palette = page.get_by_test_id("command-palette")
-            palette.wait_for(state="visible", timeout=2000)
-            search = page.get_by_test_id("command-palette-search")
-            search.click()
-            page.keyboard.type("Checksum")
-            page.keyboard.press("Enter")
+            # 4. Open ToolsView via QueueView Tools button
+            page.get_by_test_id("sidebar-nav-queue").click()
+            page.get_by_test_id("queue-tools-btn").click()
 
             tools_view = page.get_by_test_id("tools-view")
             tools_view.wait_for(state="visible", timeout=3000)
@@ -125,10 +120,10 @@ def run_stage7_checks() -> None:
             page.get_by_test_id("tools-tabs-merge").click()
             assert page.get_by_test_id("tools-merge-run").is_visible()
 
-            # Switch to Benchmark tab & run benchmark -> chart renders
-            page.get_by_test_id("tools-tabs-benchmark").click()
-            page.get_by_test_id("tools-benchmark-run").click()
-            page.get_by_test_id("tools-benchmark-chart").wait_for(state="visible", timeout=3000)
+            # Switch to Security tab & verify Benchmark tab is removed
+            assert page.locator("[data-testid='tools-tabs-benchmark']").count() == 0
+            page.get_by_test_id("tools-tabs-security").click()
+            assert page.get_by_test_id("tools-ed25519-gen-btn").is_visible()
             assert_zero_forbidden_native(page)
 
             assert not errors, f"Uncaught page errors: {errors}"

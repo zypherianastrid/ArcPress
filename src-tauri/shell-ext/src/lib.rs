@@ -1,4 +1,4 @@
-//! [OPTIMASI-18] Windows 11 Modern IExplorerCommand COM Shell Extension for ArchivePeak.
+//! [OPTIMASI-18] Windows 11 Modern IExplorerCommand COM Shell Extension for ArcPress.
 #![cfg(windows)]
 
 use std::ffi::c_void;
@@ -27,7 +27,7 @@ static DLL_REF_COUNT: AtomicUsize = AtomicUsize::new(0);
 static mut THIS_MODULE: HMODULE = HMODULE(std::ptr::null_mut());
 
 /// {7A9A14D9-7E31-4B52-9C01-A2C8E4B70101}
-pub const CLSID_ARCHIVEPEAK_EXPLORER_COMMAND: GUID =
+pub const CLSID_ARCPRESS_EXPLORER_COMMAND: GUID =
     GUID::from_u128(0x7A9A14D9_7E31_4B52_9C01_A2C8E4B70101);
 
 #[derive(Debug, Clone, Copy)]
@@ -48,7 +48,7 @@ enum CommandKind {
 impl CommandKind {
     fn title(self) -> &'static str {
         match self {
-            Self::Root => "ArchivePeak",
+            Self::Root => "ArcPress",
             Self::OpenArchive => "Open archive",
             Self::ExtractHere => "Extract Here",
             Self::ExtractSmart => "Extract Here (Smart / Separate)",
@@ -207,29 +207,29 @@ fn find_sibling_exe() -> Option<PathBuf> {
         return None;
     }
     let dll_path = PathBuf::from(String::from_utf16_lossy(&buf[..len]));
-    let exe_path = dll_path.parent()?.join("archivepeak.exe");
+    let exe_path = dll_path.parent()?.join("arcpress.exe");
     Some(exe_path)
 }
 
 #[implement(IExplorerCommand)]
-struct ArchivePeakExplorerCommand {
+struct ArcPressExplorerCommand {
     kind: CommandKind,
 }
 
-impl ArchivePeakExplorerCommand {
+impl ArcPressExplorerCommand {
     fn new(kind: CommandKind) -> Self {
         DLL_REF_COUNT.fetch_add(1, Ordering::Relaxed);
         Self { kind }
     }
 }
 
-impl Drop for ArchivePeakExplorerCommand {
+impl Drop for ArcPressExplorerCommand {
     fn drop(&mut self) {
         DLL_REF_COUNT.fetch_sub(1, Ordering::Relaxed);
     }
 }
 
-impl IExplorerCommand_Impl for ArchivePeakExplorerCommand_Impl {
+impl IExplorerCommand_Impl for ArcPressExplorerCommand_Impl {
     fn GetTitle(&self, psiitemarray: Ref<'_, IShellItemArray>) -> windows_core::Result<PWSTR> {
         if let Some((count, _archive_count, first_path)) = analyze_selection(psiitemarray) {
             if let Some(ext) = self.kind.quick_ext() {
@@ -268,7 +268,7 @@ impl IExplorerCommand_Impl for ArchivePeakExplorerCommand_Impl {
     }
 
     fn GetIcon(&self, _psiitemarray: Ref<'_, IShellItemArray>) -> windows_core::Result<PWSTR> {
-        let exe = find_sibling_exe().unwrap_or_else(|| PathBuf::from("archivepeak.exe"));
+        let exe = find_sibling_exe().unwrap_or_else(|| PathBuf::from("arcpress.exe"));
         let icon = format!("{},0", exe.to_string_lossy());
         unsafe { alloc_cotask_pwstr(&icon) }
     }
@@ -418,7 +418,7 @@ impl SubCommandEnum {
         ];
         let commands = kinds
             .into_iter()
-            .map(|k| ArchivePeakExplorerCommand::new(k).into())
+            .map(|k| ArcPressExplorerCommand::new(k).into())
             .collect();
         Self {
             commands,
@@ -511,7 +511,7 @@ impl IClassFactory_Impl for ShellClassFactory_Impl {
         if riid.is_null() || ppvobject.is_null() {
             return Err(E_POINTER.into());
         }
-        let cmd: IExplorerCommand = ArchivePeakExplorerCommand::new(CommandKind::Root).into();
+        let cmd: IExplorerCommand = ArcPressExplorerCommand::new(CommandKind::Root).into();
         unsafe { windows_core::Interface::query(&cmd, riid, ppvobject).ok() }
     }
 
@@ -542,7 +542,7 @@ pub unsafe extern "system" fn DllGetClassObject(
         return E_INVALIDARG;
     }
     *ppv = std::ptr::null_mut();
-    if *rclsid != CLSID_ARCHIVEPEAK_EXPLORER_COMMAND {
+    if *rclsid != CLSID_ARCPRESS_EXPLORER_COMMAND {
         return CLASS_E_CLASSNOTAVAILABLE;
     }
     let factory: IClassFactory = ShellClassFactory.into();

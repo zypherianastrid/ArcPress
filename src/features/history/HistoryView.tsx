@@ -84,7 +84,7 @@ export function HistoryView({ onOpenInBrowse }: HistoryViewProps) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'archivepeak-history.csv';
+      a.download = 'arcpress-history.csv';
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -97,7 +97,7 @@ export function HistoryView({ onOpenInBrowse }: HistoryViewProps) {
       return;
     }
 
-    const picked = await pickSaveFileDialog('archivepeak-history.csv', [
+    const picked = await pickSaveFileDialog('arcpress-history.csv', [
       { name: 'CSV Report', extensions: ['csv'] },
     ]);
     if (!picked) return;
@@ -186,6 +186,7 @@ export function HistoryView({ onOpenInBrowse }: HistoryViewProps) {
         <Box className="ap-card" style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
           <EmptyState
             icon="history"
+            surface="quiet"
             title={t.history.emptyTitle}
             description={t.history.emptyDesc}
           />
@@ -233,7 +234,7 @@ export function HistoryView({ onOpenInBrowse }: HistoryViewProps) {
                       </Text>
                       <Badge tone={badgeTone}>{badgeText}</Badge>
                     </Stack>
-                    <Text variant="caption" tone="muted" truncate>
+                    <Text variant="caption" tone="muted" truncate className="ap-num">
                       {item.outputPath ?? item.errorMessage ?? '—'} ·{' '}
                       {formatBytes(item.totalBytes, locale)} · {dateText}
                     </Text>

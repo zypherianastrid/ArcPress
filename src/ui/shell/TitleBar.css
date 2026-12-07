@@ -2,7 +2,7 @@
   .ap-titlebar {
     height: var(--titlebar-height);
     display: grid;
-    grid-template-columns: 1fr auto 1fr;
+    grid-template-columns: 1fr auto;
     align-items: center;
     padding: 0 18px;
     gap: 10px;
@@ -38,12 +38,6 @@
     padding: 8px 18px;
   }
 
-  .ap-window[data-mini='true'] .ap-titlebar-command {
-    width: auto;
-    min-width: 150px;
-    max-width: min(230px, 34vw);
-  }
-
   .ap-titlebar-right {
     display: flex;
     align-items: center;
@@ -53,53 +47,19 @@
   }
 
   .ap-titlebar-logo {
-    width: 24px;
-    height: 24px;
+    width: 26px;
+    height: 26px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 8px;
-    background-color: var(--accent);
-    color: var(--accent-contrast);
+    background-color: transparent;
     flex: none;
-    overflow: hidden;
-    transition: background-color var(--duration-fast) var(--ease-standard);
   }
 
   .ap-titlebar-drag-spacer {
     flex: 1;
     height: 100%;
     min-width: 16px;
-  }
-
-  .ap-titlebar-command {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 32px;
-    width: 360px;
-    max-width: 40vw;
-    padding: 0 8px 0 14px;
-    border-radius: var(--radius-pill);
-    background-color: var(--bg-sunken);
-    border: 1px solid transparent;
-    color: var(--text-muted);
-    cursor: pointer;
-    flex: none;
-    transition: background-color var(--duration-fast) var(--ease-standard),
-      border-color var(--duration-fast) var(--ease-standard),
-      color var(--duration-fast) var(--ease-standard),
-      transform var(--duration-fast) var(--ease-out);
-  }
-
-  .ap-titlebar-command:hover {
-    background-color: var(--bg-elevated);
-    border-color: var(--border-control);
-    color: var(--text-primary);
-  }
-
-  .ap-titlebar-command:active {
-    transform: scale(var(--press-scale));
   }
 
   .ap-titlebar-controls {

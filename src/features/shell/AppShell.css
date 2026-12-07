@@ -170,10 +170,62 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 8px 20px;
-    border-top: none;
+    padding: 6px 20px;
+    border-top: 1px solid var(--border-subtle);
     color: var(--text-muted);
     font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
     transition: height var(--duration-base) var(--ease-standard);
+  }
+
+  .ap-setting-row {
+    display: flex;
+    align-items: center;
+    gap: 8px 20px;
+    min-height: 40px;
+    flex-wrap: wrap;
+  }
+
+  .ap-setting-label {
+    width: 132px;
+    flex: none;
+  }
+
+  .ap-settings-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .ap-toolbar-divider {
+    width: 1px;
+    height: 20px;
+    background-color: var(--border-default);
+    flex: none;
+  }
+
+  .ap-num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (max-width: 860px) {
+    .ap-workspace {
+      padding: var(--workspace-pad-y) 16px 14px 8px;
+    }
+
+    .ap-setting-row {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+      padding: 4px 0;
+    }
+
+    .ap-setting-label {
+      width: auto;
+    }
+
+    .ap-settings-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 }

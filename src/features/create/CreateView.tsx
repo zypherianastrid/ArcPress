@@ -577,6 +577,8 @@ export function CreateView({
             flexDirection: 'column',
             gap: '14px',
             minWidth: 0,
+            minHeight: 0,
+            overflow: 'hidden',
           }}
         >
           <DropZone
@@ -599,7 +601,7 @@ export function CreateView({
           />
 
           <Stack direction="row" align="center" justify="space-between">
-            <Text variant="caption" tone={validationError ? 'danger' : 'muted'}>
+            <Text variant="caption" tone={validationError ? 'danger' : 'muted'} className="ap-num">
               {validationError ?? `${sources.length} item · ${formatBytes(totalInputBytes, locale)}`}
             </Text>
             <Button
@@ -617,6 +619,7 @@ export function CreateView({
             {sources.length === 0 ? (
               <EmptyState
                 icon="archive"
+                surface="quiet"
                 title={t.create.emptyTitle}
                 description={t.create.emptyDesc}
                 chips={['7Z', 'ZIP', 'RAR', 'TAR.ZST', 'TAR.GZ', 'ISO']}
@@ -637,7 +640,7 @@ export function CreateView({
                       <Text weight="semibold" truncate>
                         {item.name}
                       </Text>
-                      <Text variant="caption" tone="muted" truncate>
+                      <Text variant="caption" tone="muted" truncate className="ap-num">
                         {item.kindLabel} · {formatBytes(item.sizeBytes, locale)}
                       </Text>
                     </Stack>
@@ -666,20 +669,21 @@ export function CreateView({
           </ScrollArea>
         </Box>
 
-        {/* Right panel: Settings card (320px, matches Main.dc.html) */}
+        {/* Right panel: Settings card (332px so 5 format chips align cleanly) */}
         <Box
           className="ap-card"
           style={{
-            width: '320px',
+            width: '332px',
             padding: '20px',
             display: 'flex',
             flexDirection: 'column',
             minHeight: 0,
+            overflow: 'hidden',
             flex: 'none',
           }}
         >
           <ScrollArea style={{ flex: 1, marginRight: '-12px', paddingRight: '24px' }}>
-            <Stack gap="16px">
+            <Stack gap="14px" style={{ paddingBottom: '6px' }}>
               <Text weight="semibold" style={{ fontSize: '15px' }}>
                 {t.create.settingsTitle}
               </Text>
@@ -715,20 +719,6 @@ export function CreateView({
                   setPreset('custom');
                 }}
                 data-testid="create-level-slider"
-              />
-
-              <Select
-                label={t.create.methodLabel}
-                value={method}
-                onChange={setMethod}
-                data-testid="create-method"
-                options={[
-                  { value: 'auto', label: 'Otomatis (Disarankan)' },
-                  { value: 'deflate', label: 'Deflate' },
-                  { value: 'zstd', label: 'ZSTD' },
-                  { value: 'bzip2', label: 'Bzip2' },
-                  { value: 'store', label: 'Store (Tanpa Kompresi)' },
-                ]}
               />
 
               <PasswordField
@@ -829,7 +819,7 @@ export function CreateView({
                         label={locale === 'en' ? 'Save Custom Preset' : 'Simpan Preset Custom'}
                         value={presetNameDraft}
                         onChange={setPresetNameDraft}
-                        placeholder={locale === 'en' ? 'Preset name…' : 'Nama preset…'}
+                        placeholder={locale === 'en' ? 'Preset name' : 'Nama preset'}
                         data-testid="create-preset-name-input"
                       />
                     </Box>
@@ -924,7 +914,7 @@ export function CreateView({
                 </Badge>
                 <Text truncate>{activeJob.currentFile ?? activeJob.title}</Text>
               </Stack>
-              <Text variant="caption" tone="muted">
+              <Text variant="caption" tone="muted" className="ap-num">
                 {Math.round(activeJob.percent)}% · {formatSpeed(activeJob.speedBytesPerSec, locale)} · ETA{' '}
                 {formatEta(activeJob.etaSeconds)}
               </Text>
@@ -1009,14 +999,14 @@ export function CreateView({
               />
             </Box>
             <Stack style={{ textAlign: 'right', flex: 'none' }}>
-              <Text weight="semibold">
+              <Text weight="semibold" className="ap-num">
                 {estimating
                   ? t.create.estimating
                   : sources.length > 0
                     ? `≈ ${formatBytes(estimatedBytes, locale)}`
                     : '—'}
               </Text>
-              <Text variant="caption" tone="muted">
+              <Text variant="caption" tone="muted" className="ap-num">
                 {sources.length > 0
                   ? `${t.create.fromTotal} ${formatBytes(totalInputBytes, locale)} · ${t.create.savings} ${savingsPct}%`
                   : t.create.noFilesError}

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "ArchivePeak",
-  "version": "1.4.0",
-  "identifier": "com.archivepeak.app",
+  "productName": "ArcPress",
+  "version": "1.5.0",
+  "identifier": "com.arcpress.app",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "ArchivePeak",
+        "title": "ArcPress",
         "width": 1280,
         "height": 800,
         "minWidth": 960,
@@ -36,7 +36,7 @@
     "active": true,
     "targets": ["nsis"],
     "resources": {
-      "shell-ext/target/release/archivepeak_shell.dll": "archivepeak_shell.dll",
+      "shell-ext/target/release/arcpress_shell.dll": "arcpress_shell.dll",
       "shell-ext/AppxManifest.xml": "AppxManifest.xml"
     },
     "icon": [
@@ -56,7 +56,7 @@
     "fileAssociations": [
       {
         "ext": ["zip", "z01", "z02", "z03", "7z", "7zip", "rar", "r00", "r01", "r02", "tar", "tgz", "tbz2", "txz", "tzst", "gz", "bz2", "xz", "zst", "lz4", "asar", "iso", "001", "002", "003"],
-        "name": "ArchivePeak Archive",
+        "name": "ArcPress Archive",
         "description": "Compressed Archive File",
         "mimeType": "application/x-archive"
       }

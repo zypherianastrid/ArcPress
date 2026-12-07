@@ -1,4 +1,4 @@
-# ArchivePeak — Performance Optimization Report (Before vs After)
+# ArcPress — Performance Optimization Report (Before vs After)
 
 **Environment Tested**: Windows x86_64 · 8 Logical CPUs · Offline Release Build (`opt-level = 3`, `lto = "fat"`, `codegen-units = 1`, `panic = "abort"`, `strip = true`)  
 **Benchmark Harness**: [`perf_bench.rs`](src-tauri/examples/perf_bench.rs) (`cargo run --release --example perf_bench --offline`)  

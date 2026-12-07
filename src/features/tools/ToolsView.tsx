@@ -9,7 +9,6 @@ import {
   IconButton,
   PasswordField,
   PathField,
-  ScrollArea,
   Select,
   Slider,
   Stack,
@@ -19,15 +18,12 @@ import {
   useToastStore,
 } from '@/ui';
 import {
-  benchmarkCompression,
   cascadeVaultDecrypt,
   cascadeVaultEncrypt,
   computeChecksum,
   convertArchiveJob,
   generateEd25519Keypair,
-  getPerfHardwareProfile,
   mergeArchivesJob,
-  runGpuComputeBenchmark,
   saveSha256ChecksumFile,
   signArchiveEd25519,
   testArchiveJob,
@@ -35,10 +31,7 @@ import {
   verifyChecksumManifest,
   type ArchiveFormatKind,
   type BatchChecksumEntry,
-  type BenchmarkEntry,
   type ChecksumResult,
-  type GpuComputeBenchmarkResult,
-  type PerfHardwareProfile,
 } from '@/ipc/archive';
 import { copyTextToClipboard, pickFilesDialog, pickSaveArchiveDialog } from '@/ipc/dialog';
 import { localizeError } from '@/i18n/errors';
@@ -48,7 +41,7 @@ import { useJobStore } from '@/stores/useJobStore';
 import { isTauriRuntime } from '@/utils/env';
 import { formatBytes, splitPathDirAndName } from '@/utils/format';
 
-export type ToolsTab = 'checksum' | 'test' | 'convert' | 'merge' | 'benchmark' | 'security';
+export type ToolsTab = 'checksum' | 'test' | 'convert' | 'merge' | 'security';
 
 export interface ToolsViewProps {
   initialTab?: ToolsTab;
@@ -102,14 +95,6 @@ export function ToolsView({
   const [mergeFormat, setMergeFormat] = useState<ArchiveFormatKind>('zip');
   const [mergeTarget, setMergeTarget] = useState('D:\\Arsip\\gabungan.zip');
 
-  // Benchmark state
-  const [benchSample, setBenchSample] = useState('');
-  const [benchRows, setBenchRows] = useState<BenchmarkEntry[]>([]);
-  const [benchRunning, setBenchRunning] = useState(false);
-  const [hwProfile, setHwProfile] = useState<PerfHardwareProfile | null>(null);
-  const [gpuBenchResult, setGpuBenchResult] = useState<GpuComputeBenchmarkResult | null>(null);
-  const [gpuBenchRunning, setGpuBenchRunning] = useState(false);
-
   // [OPTIMASI-20] Ed25519 Archive Signing & Dual-Cipher Cascade Vault state
   const [edTargetFile, setEdTargetFile] = useState('D:\\Arsip\\proyek-desain.7z');
   const [edSigPath, setEdSigPath] = useState('D:\\Arsip\\proyek-desain.7z.apsig');
@@ -117,7 +102,7 @@ export function ToolsView({
   const [edSecretKeyHex, setEdSecretKeyHex] = useState('');
   const [edStatus, setEdStatus] = useState<{ valid: boolean; text: string } | null>(null);
   const [vaultInputPath, setVaultInputPath] = useState('D:\\Arsip\\proyek-desain.7z');
-  const [vaultPassword, setVaultPassword] = useState('ArchivePeakVault#2026');
+  const [vaultPassword, setVaultPassword] = useState('ArcPressVault#2026');
   const [cascadeStatus, setCascadeStatus] = useState('');
 
   const runChecksum = async () => {
@@ -254,110 +239,6 @@ export function ToolsView({
   };
 
   useEffect(() => {
-    if (tab !== 'benchmark') return;
-    if (!isTauriRuntime()) {
-      setHwProfile({
-        arch: 'x86_64',
-        logicalCpus: navigator.hardwareConcurrency || 8,
-        recommendedWorkers: Math.max(2, (navigator.hardwareConcurrency || 8) - 1),
-        simdFeatures: ['AVX2', 'SSE4.2', 'AES-NI', 'PCLMULQDQ'],
-        hardwareAes: true,
-        hardwareCrcClmul: true,
-        storageKind: 'nvmeOrSsd',
-        adaptiveBufferBytes: 4 * 1024 * 1024,
-        gpu: {
-          devices: [
-            {
-              index: 0,
-              name: 'NVIDIA GeForce GTX 1050 (Preview)',
-              vendor: 'NVIDIA',
-              backend: 'CUDA Driver + OpenCL',
-              totalVramMb: 3072,
-              freeVramMb: 2800,
-              computeUnits: 5,
-              computeCapability: 'SM 6.1',
-            },
-          ],
-          cudaDriverAvailable: true,
-          cudaDriverVersion: 13000,
-          nvcompAvailable: false,
-          nvcompLibraryPath: null,
-          openclAvailable: true,
-          vulkanAvailable: true,
-          dx12Available: true,
-          multiGpuCapable: false,
-          recommendedVramBudgetMb: 1536,
-          activeSummary:
-            'NVIDIA GeForce GTX 1050 (3072 MB VRAM) · OpenCL GPU pre-screen + CPU SIMD fallback',
-        },
-      });
-      return;
-    }
-    void getPerfHardwareProfile(benchSample || undefined)
-      .then(setHwProfile)
-      .catch(() => {
-        // Ignore non-critical hardware profile error cleanly
-      });
-  }, [tab, benchSample]);
-
-  const handleRunGpuKernelBench = async () => {
-    setGpuBenchRunning(true);
-    if (!isTauriRuntime()) {
-      setGpuBenchResult({
-        deviceName: 'NVIDIA GeForce GTX 1050 (Preview)',
-        backendUsed: 'OpenCL C99 GPU Kernel',
-        payloadBytes: 16 * 1024 * 1024,
-        elapsedMs: 12.4,
-        throughputGbPerSec: 1.35,
-        entropyBitsPerByte: 7.98,
-        incompressibleDetected: true,
-        verified: true,
-        note: 'Simulated OpenCL GPU entropy histogram benchmark in headless preview.',
-      });
-      setGpuBenchRunning(false);
-      return;
-    }
-    try {
-      const res = await runGpuComputeBenchmark();
-      setGpuBenchResult(res);
-    } catch (err) {
-      const loc = localizeError(err, locale);
-      pushToast({ tone: 'danger', title: loc.title, description: loc.description });
-    } finally {
-      setGpuBenchRunning(false);
-    }
-  };
-
-  const runBenchmark = async () => {
-    setBenchRunning(true);
-    if (!isTauriRuntime()) {
-      setBenchRows([
-        { label: '7z (LZMA2)', format: 'sevenZ', inputBytes: 2097152, outputBytes: 420000, ratioPercent: 80, compressMbPerSec: 34, decompressMbPerSec: 185 },
-        { label: 'TAR.ZST (Zstd)', format: 'tarZst', inputBytes: 2097152, outputBytes: 510000, ratioPercent: 75.7, compressMbPerSec: 210, decompressMbPerSec: 640 },
-        { label: 'ZIP (Deflate)', format: 'zip', inputBytes: 2097152, outputBytes: 630000, ratioPercent: 70, compressMbPerSec: 95, decompressMbPerSec: 320 },
-        { label: 'TAR.GZ (Gzip)', format: 'tarGz', inputBytes: 2097152, outputBytes: 640000, ratioPercent: 69.5, compressMbPerSec: 88, decompressMbPerSec: 290 },
-        { label: 'LZ4 (Fast)', format: 'lz4', inputBytes: 2097152, outputBytes: 980000, ratioPercent: 53.3, compressMbPerSec: 520, decompressMbPerSec: 1450 },
-      ]);
-      setBenchRunning(false);
-      return;
-    }
-
-    try {
-      const [rows, prof] = await Promise.all([
-        benchmarkCompression(benchSample || undefined),
-        getPerfHardwareProfile(benchSample || undefined).catch(() => null),
-      ]);
-      setBenchRows(rows);
-      if (prof) setHwProfile(prof);
-    } catch (err) {
-      const loc = localizeError(err, locale);
-      pushToast({ tone: 'danger', title: loc.title, description: loc.description });
-    } finally {
-      setBenchRunning(false);
-    }
-  };
-
-  useEffect(() => {
     if (externalHashTarget) {
       setTab('checksum');
       setCsFile(externalHashTarget);
@@ -419,8 +300,6 @@ export function ToolsView({
       setBatchLoading(false);
     }
   };
-
-  const maxBenchSpeed = Math.max(1, ...benchRows.map((r) => r.compressMbPerSec));
 
   const handleGenerateKeypair = async () => {
     if (!isTauriRuntime()) {
@@ -555,7 +434,11 @@ export function ToolsView({
                     label={locale === 'en' ? 'Compare expected hash (optional)' : 'Bandingkan dengan hash (opsional)'}
                     value={csExpected}
                     onChange={setCsExpected}
-                    placeholder="BLAKE3, SHA-256, SHA-512, SHA-1, MD5, CRC64, CRC32…"
+                    placeholder={
+                      locale === 'en'
+                        ? 'Paste expected hash (BLAKE3, SHA-256, MD5, CRC32)'
+                        : 'Tempel hash pembanding (BLAKE3, SHA-256, MD5, CRC32)'
+                    }
                   />
                   <Stack direction="row" gap="10px">
                     <Button
@@ -582,7 +465,7 @@ export function ToolsView({
                       style={{ marginTop: '6px' }}
                     >
                       <Stack direction="row" align="center" justify="space-between">
-                        <Text weight="semibold">
+                        <Text weight="semibold" className="ap-num">
                           {locale === 'en' ? 'Result' : 'Hasil'} ({formatBytes(csResult.sizeBytes, locale)} · {csResult.itemCount} file)
                         </Text>
                         {csResult.matchesExpected === true ? (
@@ -848,158 +731,6 @@ export function ToolsView({
                   >
                     Gabung Sekarang
                   </Button>
-                </Stack>
-              </Box>
-            ),
-          },
-          {
-            value: 'benchmark',
-            label: 'Benchmark',
-            content: (
-              <Box className="ap-card" style={{ padding: '18px' }}>
-                <Stack gap="14px">
-                  <Stack direction="row" align="flex-end" gap="12px">
-                    <Box style={{ flex: 1 }}>
-                      <PathField
-                        label="File sampel (kosongkan untuk sampel 2 MB otomatis)"
-                        value={benchSample}
-                        onChange={setBenchSample}
-                        placeholder="Opsional: pilih file Anda untuk benchmark nyata"
-                        onBrowse={() =>
-                          void pickFilesDialog({ multiple: false }).then(
-                            (p) => p[0] && setBenchSample(p[0])
-                          )
-                        }
-                      />
-                    </Box>
-                    <Button
-                      variant="primary"
-                      loading={benchRunning}
-                      onClick={() => void runBenchmark()}
-                      data-testid="tools-benchmark-run"
-                    >
-                      Jalankan Benchmark
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      loading={gpuBenchRunning}
-                      onClick={() => void handleRunGpuKernelBench()}
-                      data-testid="tools-gpu-bench-btn"
-                    >
-                      Uji Kernel GPU
-                    </Button>
-                  </Stack>
-
-                  {gpuBenchResult ? (
-                    <Banner
-                      tone={gpuBenchResult.verified ? 'success' : 'warning'}
-                      title={`${gpuBenchResult.deviceName} · ${gpuBenchResult.backendUsed} (${gpuBenchResult.throughputGbPerSec} GB/s)`}
-                      description={`Payload ${formatBytes(gpuBenchResult.payloadBytes, locale)} · ${gpuBenchResult.elapsedMs} ms · Entropy ${gpuBenchResult.entropyBitsPerByte} b/B · ${gpuBenchResult.note}`}
-                      data-testid="tools-gpu-bench-result"
-                    />
-                  ) : null}
-
-                  {hwProfile ? (
-                    <Box
-                      className="ap-advanced-panel"
-                      style={{ padding: '10px 12px', gap: '8px' }}
-                      data-testid="tools-perf-profile"
-                    >
-                      <Stack direction="row" justify="space-between" align="center" wrap="wrap" gap="8px">
-                        <Text variant="caption" weight="semibold">
-                          Hardware Acceleration ({hwProfile.arch.toUpperCase()} · {hwProfile.recommendedWorkers}/{hwProfile.logicalCpus} threads)
-                        </Text>
-                        <Stack direction="row" gap="6px" wrap="wrap">
-                          {hwProfile.simdFeatures.map((feat) => (
-                            <Badge key={feat} tone="success">
-                              {feat}
-                            </Badge>
-                          ))}
-                          {hwProfile.gpu?.devices[0] ? (
-                            <Badge tone="running">
-                              GPU: {hwProfile.gpu.devices[0].name} ({hwProfile.gpu.devices[0].totalVramMb} MB)
-                            </Badge>
-                          ) : null}
-                          <Badge tone="neutral">
-                            {hwProfile.storageKind === 'nvmeOrSsd'
-                              ? `NVMe/SSD · ${Math.round(hwProfile.adaptiveBufferBytes / (1024 * 1024))} MB Buf`
-                              : `HDD · ${Math.round(hwProfile.adaptiveBufferBytes / (1024 * 1024))} MB Buf`}
-                          </Badge>
-                        </Stack>
-                      </Stack>
-                    </Box>
-                  ) : null}
-
-                  {benchRows.length > 0 ? (
-                    <ScrollArea style={{ maxHeight: '340px' }}>
-                      <Stack gap="12px" data-testid="tools-benchmark-chart">
-                        <Text weight="semibold">Perbandingan Rasio Hemat vs Kecepatan (MB/s)</Text>
-                        {benchRows.map((row) => (
-                          <Box
-                            key={row.label}
-                            className="ap-advanced-panel"
-                            style={{ padding: '10px 12px', gap: '6px' }}
-                          >
-                            <Stack direction="row" justify="space-between" align="center">
-                              <Text weight="medium">{row.label}</Text>
-                              <Text variant="caption" tone="muted">
-                                Hemat {row.ratioPercent}% · {formatBytes(row.outputBytes, locale)} · Kompres{' '}
-                                {row.compressMbPerSec} MB/s · Ekstrak {row.decompressMbPerSec} MB/s
-                              </Text>
-                            </Stack>
-                            <Grid columns={2} gap="10px">
-                              <Stack gap="3px">
-                                <Text variant="caption" tone="muted">
-                                  Rasio kompresi ({row.ratioPercent}%)
-                                </Text>
-                                <Box
-                                  style={{
-                                    height: '6px',
-                                    borderRadius: '3px',
-                                    backgroundColor: 'var(--border-default)',
-                                    overflow: 'hidden',
-                                  }}
-                                >
-                                  <Box
-                                    style={{
-                                      height: '100%',
-                                      width: '100%',
-                                      backgroundColor: 'var(--accent)',
-                                      transformOrigin: 'left center',
-                                      transform: `scaleX(${Math.min(1, Math.max(0.05, row.ratioPercent / 100))})`,
-                                    }}
-                                  />
-                                </Box>
-                              </Stack>
-                              <Stack gap="3px">
-                                <Text variant="caption" tone="muted">
-                                  Kecepatan ({row.compressMbPerSec} MB/s)
-                                </Text>
-                                <Box
-                                  style={{
-                                    height: '6px',
-                                    borderRadius: '3px',
-                                    backgroundColor: 'var(--border-default)',
-                                    overflow: 'hidden',
-                                  }}
-                                >
-                                  <Box
-                                    style={{
-                                      height: '100%',
-                                      width: '100%',
-                                      backgroundColor: 'var(--status-success-fg)',
-                                      transformOrigin: 'left center',
-                                      transform: `scaleX(${Math.max(0.05, row.compressMbPerSec / maxBenchSpeed)})`,
-                                    }}
-                                  />
-                                </Box>
-                              </Stack>
-                            </Grid>
-                          </Box>
-                        ))}
-                      </Stack>
-                    </ScrollArea>
-                  ) : null}
                 </Stack>
               </Box>
             ),

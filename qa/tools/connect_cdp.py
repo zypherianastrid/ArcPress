@@ -1,4 +1,4 @@
-"""Launch real ArchivePeak Tauri app (dev or release) with WebView2 CDP port and connect Playwright."""
+"""Launch real ArcPress Tauri app (dev or release) with WebView2 CDP port and connect Playwright."""
 
 from __future__ import annotations
 
@@ -46,10 +46,10 @@ def launch_tauri_cdp(
     e2e_mode: bool = True,
     log_path: Optional[Path] = None,
 ) -> Iterator[Tuple[Page, BrowserContext, Browser, Path, Path]]:
-    """Launches ArchivePeak (`tauri dev` or a built binary) with isolated WebView2 user data
+    """Launches ArcPress (`tauri dev` or a built binary) with isolated WebView2 user data
     and `--remote-debugging-port=<port>`, connects via Playwright CDP, and verifies
     `window.__TAURI_INTERNALS__` is present."""
-    temp_root = Path(tempfile.mkdtemp(prefix="archivepeak_qa_"))
+    temp_root = Path(tempfile.mkdtemp(prefix="arcpress_qa_"))
     wv2_dir = temp_root / "webview2_user_data"
     wv2_dir.mkdir(parents=True, exist_ok=True)
     e2e_data_dir = temp_root / "e2e_data"
@@ -81,7 +81,7 @@ def launch_tauri_cdp(
             stderr=subprocess.STDOUT,
         )
     else:
-        target_exe = exe_path or (project_root / "src-tauri" / "target" / "release" / "archivepeak.exe")
+        target_exe = exe_path or (project_root / "src-tauri" / "target" / "release" / "arcpress.exe")
         if not target_exe.exists():
             raise FileNotFoundError(f"Release binary not found: {target_exe}")
         cmd = [str(target_exe), *(cli_args or [])]

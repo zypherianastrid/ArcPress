@@ -3,7 +3,7 @@
 version = 4
 
 [[package]]
-name = "archivepeak_shell"
+name = "arcpress_shell"
 version = "1.4.0"
 dependencies = [
  "windows",

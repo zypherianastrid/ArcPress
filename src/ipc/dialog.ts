@@ -69,7 +69,7 @@ export async function pickSaveArchiveDialog(defaultPath?: string): Promise<strin
     defaultPath,
     filters: [
       {
-        name: 'ArchivePeak Archives',
+        name: 'ArcPress Archives',
         extensions: ['zip', '7z', 'iso', 'tar', 'gz', 'bz2', 'xz', 'zst', 'lz4'],
       },
     ],

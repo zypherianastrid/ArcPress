@@ -105,12 +105,8 @@ def run_iso_rar_checks() -> None:
             assert_zero_forbidden_native(page)
 
             # 4. Verify ToolsView Convert tab includes ISO output format
-            page.keyboard.press("Control+k")
-            page.get_by_test_id("command-palette").wait_for(state="visible", timeout=2000)
-            search = page.get_by_test_id("command-palette-search")
-            search.click()
-            page.keyboard.type("Checksum")
-            page.keyboard.press("Enter")
+            page.get_by_test_id("sidebar-nav-queue").click()
+            page.get_by_test_id("queue-tools-btn").click()
             page.get_by_test_id("tools-view").wait_for(state="visible", timeout=2000)
             page.get_by_test_id("tools-tabs-convert").click()
             tools_view = page.get_by_test_id("tools-view")

@@ -1,4 +1,4 @@
-"""End-to-end Playwright verification for ArchivePeak Stage 6 (7z, RAR read-only, encryption, split archive)."""
+"""End-to-end Playwright verification for ArcPress Stage 6 (7z, RAR read-only, encryption, split archive)."""
 
 from __future__ import annotations
 

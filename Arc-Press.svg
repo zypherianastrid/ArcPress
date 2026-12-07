@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    
+    <radialGradient id="bgGrad" cx="256" cy="180" r="340" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#102145" />
+      <stop offset="55%" stop-color="#0A142B" />
+      <stop offset="100%" stop-color="#050A17" />
+    </radialGradient>
+
+    
+    <linearGradient id="tileBorder" x1="256" y1="24" x2="256" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8DF8FF" stop-opacity="0.95" />
+      <stop offset="40%" stop-color="#38BDF8" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#3B82F6" stop-opacity="0.3" />
+    </linearGradient>
+
+    
+    <radialGradient id="coreHalo" cx="256" cy="264" r="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2DF5C9" stop-opacity="0.34" />
+      <stop offset="55%" stop-color="#269BFF" stop-opacity="0.1" />
+      <stop offset="100%" stop-color="#050A17" stop-opacity="0" />
+    </radialGradient>
+
+    
+    <linearGradient id="archGrad" x1="256" y1="108" x2="256" y2="372" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4DF6FF" />
+      <stop offset="52%" stop-color="#229BFF" />
+      <stop offset="100%" stop-color="#4442D8" />
+    </linearGradient>
+
+    
+    <linearGradient id="chevronGrad" x1="256" y1="220" x2="256" y2="308" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E4FDFF" />
+      <stop offset="100%" stop-color="#A8F0FF" />
+    </linearGradient>
+
+    
+    <linearGradient id="coreGrad" x1="228" y1="264" x2="284" y2="264" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#24F0C4" />
+      <stop offset="50%" stop-color="#43FCE0" />
+      <stop offset="100%" stop-color="#24F0C4" />
+    </linearGradient>
+
+    
+    <filter id="coreGlow" x="-60%" y="-120%" width="220%" height="340%">
+      <feGaussianBlur stdDeviation="8" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#bgGrad)" stroke="url(#tileBorder)" stroke-width="5" />
+
+  
+  <circle cx="256" cy="264" r="110" fill="url(#coreHalo)" />
+
+  
+  <path d="M 155.6 364.4 A 142 142 0 1 1 356.4 364.4" stroke="url(#archGrad)" stroke-width="28" stroke-linecap="butt" />
+
+  
+  <path d="M 164 226 L 202 264 L 164 302" stroke="url(#chevronGrad)" stroke-width="18" stroke-linecap="butt" stroke-linejoin="miter" />
+
+  
+  <path d="M 348 226 L 310 264 L 348 302" stroke="url(#chevronGrad)" stroke-width="18" stroke-linecap="butt" stroke-linejoin="miter" />
+
+  
+  <rect x="228" y="253" width="56" height="22" rx="11" fill="url(#coreGrad)" filter="url(#coreGlow)" />
+</svg>

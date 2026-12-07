@@ -15,10 +15,10 @@ def main() -> None:
     (sample_tree / "sub").mkdir(parents=True, exist_ok=True)
     (sample_tree / "unicode dir αβγ").mkdir(parents=True, exist_ok=True)
 
-    (sample_tree / "readme.txt").write_bytes(b"ArchivePeak QA fixture line 1\r\nLine 2 CRLF\r\n")
+    (sample_tree / "readme.txt").write_bytes(b"ArcPress QA fixture line 1\r\nLine 2 CRLF\r\n")
     (sample_tree / "empty.txt").write_bytes(b"")
     (sample_tree / "sub" / "config.json").write_text(
-        '{"app":"ArchivePeak","version":"1.2.0","unicode":"Halo Dunia 🚀"}\n',
+        '{"app":"ArcPress","version":"1.2.0","unicode":"Halo Dunia 🚀"}\n',
         encoding="utf-8",
     )
     (sample_tree / "sub" / "debug.log").write_text("ignored log entry\n", encoding="utf-8")
@@ -31,7 +31,7 @@ def main() -> None:
     # sample.zip
     sample_zip = FIXTURES / "sample.zip"
     with zipfile.ZipFile(sample_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        zf.comment = b"ArchivePeak QA initial comment"
+        zf.comment = b"ArcPress QA initial comment"
         for p in sorted(sample_tree.rglob("*")):
             if p.is_file():
                 zf.write(p, arcname=f"sample_tree/{p.relative_to(sample_tree).as_posix()}")

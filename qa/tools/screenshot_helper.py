@@ -1,4 +1,4 @@
-"""Screenshot capture and non-empty verification helper for ArchivePeak QA."""
+"""Screenshot capture and non-empty verification helper for ArcPress QA."""
 
 from __future__ import annotations
 

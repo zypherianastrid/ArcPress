@@ -1,4 +1,4 @@
-//! Reproducible baseline & post-optimization benchmark harness for ArchivePeak engines.
+//! Reproducible baseline & post-optimization benchmark harness for ArcPress engines.
 //! Run with: `cargo run --release --example perf_bench --offline`
 
 use std::fs::{self, File};
@@ -7,12 +7,12 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
-use archivepeak_lib::engine::{
+use arcpress_lib::engine::{
     engine_for_format, tools::compute_file_checksums, ArchiveFormatKind, CompressionMethod,
     ConflictPolicy, CreateArchiveOptions, ExtractArchiveOptions,
 };
-use archivepeak_lib::jobs::{JobContext, JobKind};
-use archivepeak_lib::security::SecurityLimits;
+use arcpress_lib::jobs::{JobContext, JobKind};
+use arcpress_lib::security::SecurityLimits;
 use tempfile::TempDir;
 
 fn mb_per_sec(bytes: u64, secs: f64) -> f64 {
@@ -37,7 +37,7 @@ fn generate_compressible_file(path: &Path, total_bytes: usize) {
             state ^= state << 17;
             seq += 1;
             let row = format!(
-                "{{\"seq\":{seq},\"service\":\"archivepeak\",\"hash\":\"{:016x}\",\"msg\":\"structured log entry repeated payload {}\"}}\n",
+                "{{\"seq\":{seq},\"service\":\"arcpress\",\"hash\":\"{:016x}\",\"msg\":\"structured log entry repeated payload {}\"}}\n",
                 state,
                 seq % 64
             );
@@ -132,7 +132,7 @@ fn main() {
         }
     }
 
-    println!("=== ArchivePeak Engine Performance Benchmark ===");
+    println!("=== ArcPress Engine Performance Benchmark ===");
     println!("Logical CPUs: {}", std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1));
 
     // 1. ZIP Deflate (32 MiB compressible)

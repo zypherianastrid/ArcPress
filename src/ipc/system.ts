@@ -18,7 +18,7 @@ export async function subscribeSecondInstanceAction(
   onAction: (action: StartupAction) => void
 ): Promise<() => void> {
   if (!isTauriRuntime()) return () => {};
-  return listen<StartupAction>('archivepeak://startup-action', (event) => {
+  return listen<StartupAction>('arcpress://startup-action', (event) => {
     onAction(event.payload);
   });
 }

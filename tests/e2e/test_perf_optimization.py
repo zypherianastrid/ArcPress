@@ -78,24 +78,12 @@ def run_perf_optimization_checks() -> None:
             menu.wait_for(state="hidden", timeout=2000)
             assert_zero_forbidden_native(page)
 
-            # 2. Verify Hardware Acceleration Profile + Benchmark in ToolsView (via Command Palette)
-            page.keyboard.press("Control+k")
-            page.get_by_test_id("command-palette").wait_for(state="visible", timeout=3000)
-            search = page.get_by_test_id("command-palette-search")
-            search.click()
-            page.keyboard.type("Checksum")
-            page.keyboard.press("Enter")
+            # 2. Verify Compression Method selector and Benchmark tab are removed
+            assert page.locator("[data-testid='create-method']").count() == 0
+            page.get_by_test_id("sidebar-nav-queue").click()
+            page.get_by_test_id("queue-tools-btn").click()
             page.get_by_test_id("tools-view").wait_for(state="visible", timeout=3000)
-            page.get_by_test_id("tools-tabs-benchmark").click()
-
-            hw_card = page.get_by_test_id("tools-perf-profile")
-            hw_card.wait_for(state="visible", timeout=3000)
-            hw_text = hw_card.inner_text()
-            assert "Hardware Acceleration" in hw_text, f"Unexpected hardware card text: {hw_text}"
-            assert "AVX2" in hw_text, f"Expected SIMD feature badge in: {hw_text}"
-
-            page.get_by_test_id("tools-benchmark-run").click()
-            page.get_by_test_id("tools-benchmark-chart").wait_for(state="visible", timeout=3000)
+            assert page.locator("[data-testid='tools-tabs-benchmark']").count() == 0
             assert_zero_forbidden_native(page)
 
             assert not errors, f"Uncaught page errors: {errors}"

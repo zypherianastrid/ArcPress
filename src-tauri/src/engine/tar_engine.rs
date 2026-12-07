@@ -438,7 +438,7 @@ mod tests {
             let tmp = TempDir::new().unwrap();
             let src = tmp.path().join("payload");
             fs::create_dir_all(&src).unwrap();
-            fs::write(src.join("notes.txt"), b"ArchivePeak TAR codec check").unwrap();
+            fs::write(src.join("notes.txt"), b"ArcPress TAR codec check").unwrap();
 
             let archive = tmp.path().join(filename);
             let engine = TarEngine::new(fmt);
@@ -492,7 +492,7 @@ mod tests {
 
             assert_eq!(
                 fs::read(out.join("payload/notes.txt")).unwrap(),
-                b"ArchivePeak TAR codec check"
+                b"ArcPress TAR codec check"
             );
         }
     }

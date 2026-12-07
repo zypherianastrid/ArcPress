@@ -776,7 +776,7 @@ fn write_pvd_or_svd_sector(
     buf[6] = 1; // Version 1
 
     if is_joliet {
-        let sys_id = encode_utf16be_clamped("ARCHIVEPEAK", 16);
+        let sys_id = encode_utf16be_clamped("ARCPRESS", 16);
         let mut s_slot = [0u8; 32];
         for c in s_slot.as_chunks_mut::<2>().0 {
             c[1] = b' ';
@@ -784,7 +784,7 @@ fn write_pvd_or_svd_sector(
         s_slot[..sys_id.len()].copy_from_slice(&sys_id);
         buf[8..40].copy_from_slice(&s_slot);
 
-        let vol_id = encode_utf16be_clamped("ArchivePeak", 16);
+        let vol_id = encode_utf16be_clamped("ArcPress", 16);
         let mut v_slot = [0u8; 32];
         for c in v_slot.as_chunks_mut::<2>().0 {
             c[1] = b' ';
@@ -798,11 +798,11 @@ fn write_pvd_or_svd_sector(
         buf[90] = 0x45;
     } else {
         buf[8..40].fill(b' ');
-        let sys = b"ARCHIVEPEAK";
+        let sys = b"ARCPRESS";
         buf[8..8 + sys.len()].copy_from_slice(sys);
 
         buf[40..72].fill(b' ');
-        let vol = b"ARCHIVEPEAK";
+        let vol = b"ARCPRESS";
         buf[40..40 + vol.len()].copy_from_slice(vol);
     }
 
@@ -1177,7 +1177,7 @@ mod tests {
     fn iso_lists_previews_and_extracts_pvd_file() {
         let tmp = tempdir().unwrap();
         let iso_path = tmp.path().join("disc.iso");
-        let bytes = build_minimal_pvd_iso(b"README.TXT;1", b"ArchivePeak ISO9660 verified!");
+        let bytes = build_minimal_pvd_iso(b"README.TXT;1", b"ArcPress ISO9660 verified!");
         fs::write(&iso_path, bytes).unwrap();
 
         let entries = IsoEngine
@@ -1191,7 +1191,7 @@ mod tests {
             .expect("preview iso");
         assert_eq!(
             preview.text_content.as_deref(),
-            Some("ArchivePeak ISO9660 verified!")
+            Some("ArcPress ISO9660 verified!")
         );
 
         let out_dir = tmp.path().join("extracted");
@@ -1209,7 +1209,7 @@ mod tests {
         assert_eq!(res.entries_extracted, 1);
         assert_eq!(
             fs::read_to_string(out_dir.join("README.TXT")).unwrap(),
-            "ArchivePeak ISO9660 verified!"
+            "ArcPress ISO9660 verified!"
         );
     }
 

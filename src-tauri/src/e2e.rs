@@ -32,7 +32,7 @@ fn e2e_data_dir() -> PathBuf {
             return p;
         }
     }
-    let fallback = std::env::temp_dir().join("archivepeak_e2e_data");
+    let fallback = std::env::temp_dir().join("arcpress_e2e_data");
     let _ = std::fs::create_dir_all(&fallback);
     fallback
 }

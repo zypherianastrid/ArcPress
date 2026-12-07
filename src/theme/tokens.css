@@ -32,7 +32,7 @@
     --space-8: 32px;
     --space-10: 40px;
 
-    /* Radii (matching UI ArchivePeak Baru) */
+    /* Radii (matching UI ArcPress) */
     --radius-xs: 6px;
     --radius-sm: 10px;
     --radius-md: 12px;
@@ -51,7 +51,7 @@
     --z-tooltip: 600;
     --z-command: 700;
 
-    /* Layout Metrics (matching UI ArchivePeak Baru) */
+    /* Layout Metrics (matching UI ArcPress) */
     --titlebar-height: 48px;
     --statusbar-height: 32px;
     --sidebar-width: 208px;
@@ -85,11 +85,11 @@
     --text-muted: #4B5563;
     --text-nav: #4B5563;
 
-    --border-subtle: #E8EBF0;
-    --border-default: #E2E6EC;
-    --border-strong: #D4D9E2;
-    --border-control: #E2E6EC;
-    --border-dashed: #C9D2DD;
+    --border-subtle: #E6E9EF;
+    --border-default: #DCE1E9;
+    --border-strong: #CBD2DE;
+    --border-control: #CFD6E2;
+    --border-dashed: #BFC9D6;
 
     /* Semantic Status Colors */
     --status-running-fg: #1F5F86;

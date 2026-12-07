@@ -61,18 +61,32 @@ def run_sprint2_checks() -> None:
             page.on("pageerror", lambda err: errors.append(str(err)))
             page.goto(BASE_URL, wait_until="networkidle")
 
-            # 1. Data Components keyboard navigation in Showcase -> Data & Feedback tab
-            page.keyboard.press("Control+k")
-            page.get_by_test_id("command-palette").wait_for(state="visible", timeout=3000)
-            search = page.get_by_test_id("command-palette-search")
-            search.click()
-            page.keyboard.type("Showcase")
-            page.keyboard.press("Enter")
-            page.get_by_test_id("ui-showcase").wait_for(state="visible", timeout=3000)
-            page.get_by_test_id("sc-tabs-data").click()
+            # 1. BrowseView DataTable & TreeView keyboard navigation + Ctrl+Z ZIP comment editor
+            page.get_by_test_id("sidebar-nav-browse").click()
+            page.evaluate(
+                """() => {
+                    const dz = document.querySelector('[data-testid="browse-dropzone"]');
+                    const dt = new DataTransfer();
+                    dt.items.add(new File(['PK'], 'sprint2-notes.zip', { type: 'application/zip' }));
+                    dz.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+                }"""
+            )
+            table = page.get_by_test_id("browse-table")
+            table.wait_for(state="visible", timeout=3000)
 
-            # VirtualTree exposes role="treeitem" and toggles expand/collapse with ArrowRight/ArrowLeft
-            vtree = page.get_by_test_id("sc-virtualtree")
+            first_row = table.locator("[role='row'][tabindex]").first
+            first_row.focus()
+            page.keyboard.press("End")
+            page.wait_for_timeout(100)
+            active_end = page.evaluate("document.activeElement?.getAttribute('data-table-index')")
+            assert active_end is not None and int(active_end) > 0, f"Expected End to jump to last row, got {active_end}"
+            page.keyboard.press("Home")
+            page.wait_for_timeout(100)
+            active_home = page.evaluate("document.activeElement?.getAttribute('data-table-index')")
+            assert active_home == "0", f"Expected Home to jump to row 0, got {active_home}"
+
+            page.get_by_test_id("browse-view-mode-tree").click()
+            vtree = page.get_by_test_id("browse-tree")
             vtree.wait_for(state="visible", timeout=2000)
             first_tree_item = vtree.locator("[role='treeitem']").first
             first_tree_item.focus()
@@ -86,29 +100,8 @@ def run_sprint2_checks() -> None:
                 page.keyboard.press("ArrowRight")
                 assert first_tree_item.get_attribute("aria-expanded") == "true"
 
-            # DataTable supports Home / End keyboard navigation across virtualized rows
-            table = page.get_by_test_id("sc-table")
-            first_row = table.locator("[role='row'][tabindex]").first
-            first_row.focus()
-            page.keyboard.press("End")
-            page.wait_for_timeout(100)
-            active_end = page.evaluate("document.activeElement?.getAttribute('data-table-index')")
-            assert active_end is not None and int(active_end) > 0, f"Expected End to jump to last row, got {active_end}"
-            page.keyboard.press("Home")
-            page.wait_for_timeout(100)
-            active_home = page.evaluate("document.activeElement?.getAttribute('data-table-index')")
-            assert active_home == "0", f"Expected Home to jump to row 0, got {active_home}"
-
             # 2. BrowseView Ctrl+Z opens Archive Info & Comment Editor and saves ZIP comment
-            page.get_by_test_id("sidebar-nav-browse").click()
-            page.evaluate(
-                """() => {
-                    const dz = document.querySelector('[data-testid="browse-dropzone"]');
-                    const dt = new DataTransfer();
-                    dt.items.add(new File(['PK'], 'sprint2-notes.zip', { type: 'application/zip' }));
-                    dz.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
-                }"""
-            )
+            page.get_by_test_id("browse-view-mode-table").click()
             page.get_by_test_id("browse-table").wait_for(state="visible", timeout=2000)
             page.keyboard.press("Control+z")
             page.get_by_test_id("browse-info-modal").wait_for(state="visible", timeout=2000)

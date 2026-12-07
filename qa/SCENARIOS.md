@@ -1,4 +1,4 @@
-# ArchivePeak — QA Audit Inventory & Test Scenarios (`FASE 0`)
+# ArcPress — QA Audit Inventory & Test Scenarios (`FASE 0`)
 
 > Dokumen ini diturunkan langsung dari inspeksi codebase (`README.md`, `package.json`, `Cargo.toml`, `tauri.conf.json`, `capabilities/default.json`, `src/`, `src-tauri/src/`, dan `shell-ext/`) tanpa mengubah kode aplikasi terlebih dahulu.
 
@@ -91,4 +91,4 @@
 - **SC-19 — Settings: Scheduled Backup & Signed Update Verifier**: Tambah profil backup, jalankan `Run Now` ke folder temp, verifikasi arsip `.7z` terbentuk di disk; uji `verify_update_manifest` dengan JSON valid/invalid.
 - **SC-20 — Keyboard Navigation, Command Palette (`Ctrl+K`), & Accessibility (`axe-core` + DOM Scan)**: Jalankan pemindai DOM (0 native interactive HTML elements, 0 duplicate ID, 0 control tanpa role/label), jalankan `axe-core` di semua layar utama (0 serious/critical), uji navigasi Tab/Enter/Esc penuh.
 - **SC-21 — Responsive Window Sizes (`800x500`, `1280x800`, `1920x1080`) & Visual Baseline**: Cek overflow horizontal, teks terpotong, overlap, target klik >= 28px di seluruh layar pada ketiga ukuran jendela, simpan baseline screenshot.
-- **SC-22 — Release Build & Windows Installed Audit (Fase 2 Release + Fase 5)**: Jalankan skenario inti pada binary rilis (`tauri build`) & installer terpasang (`ArchivePeak_1.3.0_x64-setup.exe`), uji path spasi/Unicode/CRLF/locked/read-only/single-instance, serta verifikasi `APP_E2E=1` nonaktif di build produksi.
+- **SC-22 — Release Build & Windows Installed Audit (Fase 2 Release + Fase 5)**: Jalankan skenario inti pada binary rilis (`tauri build`) & installer terpasang (`ArcPress_1.3.0_x64-setup.exe`), uji path spasi/Unicode/CRLF/locked/read-only/single-instance, serta verifikasi `APP_E2E=1` nonaktif di build produksi.

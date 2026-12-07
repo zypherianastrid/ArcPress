@@ -175,7 +175,12 @@ export function QueueView() {
               ]}
             />
           </Box>
-          <Button size="sm" icon="sparkles" onClick={() => setActiveNav('tools')}>
+          <Button
+            size="sm"
+            icon="shield"
+            onClick={() => setActiveNav('tools')}
+            data-testid="queue-tools-btn"
+          >
             {t.queue.toolsBtn}
           </Button>
           {doneCount > 0 ? (
@@ -190,6 +195,7 @@ export function QueueView() {
         <Box className="ap-card" style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
           <EmptyState
             icon="queue"
+            surface="quiet"
             title={t.queue.emptyTitle}
             description={t.queue.emptyDesc}
             action={
@@ -293,10 +299,10 @@ export function QueueView() {
                   <ProgressBar value={job.percent} />
 
                   <Stack direction="row" justify="space-between" align="center">
-                    <Text variant="caption" tone="muted">
+                    <Text variant="mono" tone="muted">
                       {Math.round(job.percent)}%
                     </Text>
-                    <Text variant="caption" tone="muted">
+                    <Text variant="caption" tone="muted" className="ap-num">
                       {rightCaption}
                     </Text>
                   </Stack>

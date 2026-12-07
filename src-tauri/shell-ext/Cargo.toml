@@ -1,11 +1,11 @@
 [package]
-name = "archivepeak_shell"
+name = "arcpress_shell"
 version = "1.4.0"
 edition = "2021"
-description = "ArchivePeak Windows 11 IExplorerCommand COM Shell Extension"
+description = "ArcPress Windows 11 IExplorerCommand COM Shell Extension"
 
 [lib]
-name = "archivepeak_shell"
+name = "arcpress_shell"
 crate-type = ["cdylib"]
 
 [target.'cfg(windows)'.dependencies]

@@ -13,6 +13,7 @@ import {
   PasswordField,
   PathField,
   ProgressBar,
+  ScrollArea,
   SegmentedControl,
   Select,
   Stack,
@@ -482,7 +483,18 @@ export function ExtractView({
         />
       ) : null}
 
-      <Box className="ap-card" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px', flex: 1, minHeight: 0 }}>
+      <Box
+        className="ap-card"
+        style={{
+          padding: '20px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '16px',
+          flex: 1,
+          minHeight: 0,
+          overflow: 'hidden',
+        }}
+      >
         <DropZone
           label={t.extract.dropLabel}
           actionLabel={t.extract.pickArchive}
@@ -505,13 +517,15 @@ export function ExtractView({
         {!archivePath ? (
           <EmptyState
             icon="extract"
+            surface="quiet"
             title={t.extract.emptyTitle}
             description={t.extract.emptyDesc}
             chips={['ZIP', '7Z', 'RAR', 'TAR', 'GZ', 'ZST', 'LZ4']}
             data-testid="extract-empty-state"
           />
         ) : (
-          <Stack gap="16px" style={{ minHeight: 0 }}>
+          <ScrollArea style={{ flex: 1, minHeight: 0 }}>
+            <Stack gap="16px" style={{ paddingRight: '10px', paddingBottom: '6px' }}>
             {batchArchives.length > 1 ? (
               <Stack gap="6px" data-testid="extract-batch-list">
                 <Text variant="caption" tone="muted">
@@ -582,7 +596,7 @@ export function ExtractView({
                   </Text>
                 </Stack>
                 {archiveSize > 0 ? (
-                  <Text variant="caption" tone="muted">
+                  <Text variant="mono" tone="muted">
                     {formatBytes(archiveSize, locale)}
                   </Text>
                 ) : null}
@@ -697,7 +711,8 @@ export function ExtractView({
                 />
               </Box>
             ) : null}
-          </Stack>
+            </Stack>
+          </ScrollArea>
         )}
       </Box>
 
@@ -710,7 +725,7 @@ export function ExtractView({
                 <Badge tone={activeJob.status === 'paused' ? 'paused' : 'running'}>
                   {activeJob.status === 'paused' ? 'Dijeda' : 'Mengekstrak'}
                 </Badge>
-                <Text variant="caption" tone="muted">
+                <Text variant="caption" tone="muted" className="ap-num">
                   {Math.round(activeJob.percent)}% · {formatSpeed(activeJob.speedBytesPerSec, locale)} · ETA{' '}
                   {formatEta(activeJob.etaSeconds)}
                 </Text>
@@ -786,8 +801,8 @@ export function ExtractView({
           </Stack>
         ) : (
           <>
-            <Stack flex={1}>
-              <Text tone="muted">
+            <Stack flex={1} style={{ minWidth: 0 }}>
+              <Text tone="muted" truncate>
                 {archivePath ? `${t.extract.destinationLabel}: ${destDir}` : t.extract.emptyTitle}
               </Text>
             </Stack>

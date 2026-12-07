@@ -103,8 +103,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "archivepeak"
-version = "1.4.0"
+name = "arcpress"
+version = "1.5.0"
 dependencies = [
  "aes-gcm",
  "argon2",
