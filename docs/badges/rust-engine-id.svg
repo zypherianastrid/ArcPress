@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="186" height="28" role="img" aria-label="Rust: Engine Native">
+  <title>Rust: Engine Native</title>
+  <g shape-rendering="crispEdges">
+    <rect width="70" height="28" fill="#555555"/>
+    <rect x="70" width="116" height="28" fill="#C2592B"/>
+  </g>
+  <g fill="#FDE6D8">
+    <path d="M16 8.2l1 1.6 1.8-.4.4 1.8 1.6 1-.9 1.6.9 1.6-1.6 1-.4 1.8-1.8-.4-1 1.6-1.6-.9-1.6.9-1-1.6-1.8.4-.4-1.8-1.6-1 .9-1.6-.9-1.6 1.6-1 .4-1.8 1.8.4 1-1.6 1.6.9 1.6-.9zm-1.6 3.5a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 0 0 0-4.6z"/>
+  </g>
+  <g fill="#FFFFFF" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="10">
+    <text x="45" y="17.5" letter-spacing="0.8">RUST</text>
+    <text x="128" y="17.5" font-weight="bold" letter-spacing="0.6">ENGINE NATIVE</text>
+  </g>
+</svg>

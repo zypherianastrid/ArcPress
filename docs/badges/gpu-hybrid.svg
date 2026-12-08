@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="28" role="img" aria-label="GPU: OpenCL + CUDA Hybrid">
+  <title>GPU: OpenCL + CUDA Hybrid</title>
+  <g shape-rendering="crispEdges">
+    <rect width="64" height="28" fill="#555555"/>
+    <rect x="64" width="176" height="28" fill="#68A300"/>
+  </g>
+  <g fill="#FFFFFF">
+    <path d="M9 10h10v8H9v-8zm2 2v4h6v-4h-6zm9.5-1h1.5v6h-1.5v-6zM11 7.5h1.5V9H11V7.5zm4.5 0H17V9h-1.5V7.5zM11 19h1.5v1.5H11V19zm4.5 0H17v1.5h-1.5V19z"/>
+  </g>
+  <g fill="#FFFFFF" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="10">
+    <text x="42" y="17.5" letter-spacing="0.8">GPU</text>
+    <text x="152" y="17.5" font-weight="bold" letter-spacing="0.6">OPENCL + CUDA HYBRID</text>
+  </g>
+</svg>

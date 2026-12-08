@@ -15,11 +15,11 @@
 
 <p align="center">
   <a href="https://github.com/zypherianastrid/ArcPress/releases/latest">
-    <img src="https://img.shields.io/badge/Rilis-v1.5.0%20Windows%20x64-0067C0?style=for-the-badge&logo=windows" alt="Unduh Installer Windows x64 v1.5.0" />
+    <img src="docs/badges/release-v1.5.0-id.svg" alt="Unduh Installer Windows x64 v1.5.0" />
   </a>
-  <img src="https://img.shields.io/badge/Tauri-v2-24C8D8?style=for-the-badge&logo=tauri" alt="Tauri v2" />
-  <img src="https://img.shields.io/badge/Rust-Engine%20Native-DEA584?style=for-the-badge&logo=rust" alt="Rust Core" />
-  <img src="https://img.shields.io/badge/GPU-OpenCL%20%2B%20CUDA%20Hybrid-76B900?style=for-the-badge&logo=nvidia" alt="GPU Hybrid" />
+  <img src="docs/badges/tauri-v2.svg" alt="Tauri v2" />
+  <img src="docs/badges/rust-engine-id.svg" alt="Rust Core" />
+  <img src="docs/badges/gpu-hybrid.svg" alt="GPU Hybrid" />
 </p>
 
 ---

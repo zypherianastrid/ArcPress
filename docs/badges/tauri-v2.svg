@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="118" height="28" role="img" aria-label="Tauri: v2">
+  <title>Tauri: v2</title>
+  <g shape-rendering="crispEdges">
+    <rect width="78" height="28" fill="#555555"/>
+    <rect x="78" width="40" height="28" fill="#0E8FA3"/>
+  </g>
+  <g fill="#24C8D8">
+    <circle cx="15" cy="11.5" r="2.2"/>
+    <path d="M10.5 14.2a4.8 4.8 0 0 1 7-4.2l-1 1.7a2.8 2.8 0 0 0-4 2.5H10.5zm9-.4a4.8 4.8 0 0 1-7 4.2l1-1.7a2.8 2.8 0 0 0 4-2.5h2z"/>
+  </g>
+  <g fill="#FFFFFF" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="10">
+    <text x="49" y="17.5" letter-spacing="0.8">TAURI</text>
+    <text x="98" y="17.5" font-weight="bold" letter-spacing="0.6">V2</text>
+  </g>
+</svg>
