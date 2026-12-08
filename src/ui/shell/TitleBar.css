@@ -1,23 +1,23 @@
 @layer components {
   .ap-titlebar {
     height: var(--titlebar-height);
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: center;
-    padding: 0 18px;
-    gap: 10px;
-    color: var(--text-muted);
-    background-color: var(--bg-surface);
-    border-bottom: 1px solid var(--border-subtle);
     flex: none;
-    transition: height var(--duration-base) var(--ease-standard),
-      background-color var(--duration-base) var(--ease-standard),
-      border-color var(--duration-base) var(--ease-standard);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+    background-color: var(--bg-dim);
+    border-bottom: 1px solid var(--border-subtle);
+    user-select: none;
+    transition: background-color var(--duration-base) var(--ease-standard),
+      border-color var(--duration-base) var(--ease-standard),
+      height var(--duration-base) var(--ease-standard);
   }
 
   .ap-titlebar-left {
     display: flex;
     align-items: center;
+    flex: 1;
     min-width: 0;
     height: 100%;
   }
@@ -25,62 +25,49 @@
   .ap-titlebar-brand {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 4px 0;
-    flex: 0 1 auto;
-    min-width: 0;
-    overflow: hidden;
-  }
-
-  .ap-window[data-mini='true'] .ap-titlebar {
-    height: auto;
-    min-height: 48px;
-    padding: 8px 18px;
-  }
-
-  .ap-titlebar-right {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    height: 100%;
-    min-width: 0;
-  }
-
-  .ap-titlebar-logo {
-    width: 26px;
-    height: 26px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    background-color: transparent;
+    gap: 8px;
     flex: none;
   }
 
   .ap-titlebar-drag-spacer {
     flex: 1;
     height: 100%;
-    min-width: 16px;
+    min-width: 24px;
+  }
+
+  .ap-titlebar-logo {
+    width: 20px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    background: transparent;
+  }
+
+  .ap-titlebar-right {
+    display: flex;
+    align-items: center;
+    flex: none;
   }
 
   .ap-titlebar-controls {
     display: flex;
     align-items: center;
-    gap: 6px;
-    flex: none;
+    gap: 4px;
   }
 
   .ap-titlebar-winbtn {
-    width: 28px;
+    width: 32px;
     height: 28px;
-    border-radius: var(--radius-pill);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: var(--text-muted);
+    border-radius: var(--radius-xs);
+    color: var(--text-secondary);
     cursor: pointer;
     transition: background-color var(--duration-fast) var(--ease-standard),
-      color var(--duration-fast) var(--ease-standard),
-      transform var(--duration-fast) var(--ease-out);
+      color var(--duration-fast) var(--ease-standard);
   }
 
   .ap-titlebar-winbtn:hover {
@@ -88,12 +75,12 @@
     color: var(--text-primary);
   }
 
+  .ap-titlebar-winbtn:active {
+    transform: scale(var(--press-scale));
+  }
+
   .ap-titlebar-winbtn[data-variant='close']:hover {
     background-color: var(--status-danger-bg);
     color: var(--status-danger-fg);
-  }
-
-  .ap-titlebar-winbtn:active {
-    transform: scale(var(--press-scale));
   }
 }

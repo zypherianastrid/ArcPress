@@ -95,11 +95,12 @@ export function DropZone({
           <Box
             as="span"
             style={{
-              height: 'var(--control-height)',
-              padding: '0 14px',
-              borderRadius: 'var(--radius-md)',
+              height: '32px',
+              padding: '0 12px',
+              borderRadius: 'var(--radius-sm)',
               backgroundColor: 'var(--bg-elevated)',
-              border: '1px solid var(--border-control)',
+              border: '1px solid var(--border-subtle)',
+              boxShadow: 'var(--inset-specular)',
               color: 'var(--text-primary)',
               fontWeight: 'var(--font-medium)',
               display: 'inline-flex',

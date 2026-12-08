@@ -2,7 +2,7 @@ import React, { useRef } from 'react';
 import { Box } from '@/ui/primitives/Box';
 import { Stack } from '@/ui/primitives/Stack';
 import { Text } from '@/ui/primitives/Text';
-import { Icon } from '@/ui/primitives/Icon';
+import { Icon, type IconName } from '@/ui/primitives/Icon';
 import './Toggles.css';
 
 function bindToggleKeys(disabled: boolean, onToggle: () => void) {
@@ -199,6 +199,7 @@ export interface SwitchProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label?: string;
+  icon?: IconName;
   disabled?: boolean;
   'data-testid'?: string;
 }
@@ -207,6 +208,7 @@ export function Switch({
   checked,
   onChange,
   label,
+  icon,
   disabled = false,
   'data-testid': testId,
 }: SwitchProps) {
@@ -221,7 +223,14 @@ export function Switch({
       className="ap-switch-row"
       {...bindToggleKeys(disabled, () => onChange(!checked))}
     >
-      {label ? <Text>{label}</Text> : null}
+      {label ? (
+        <Stack direction="row" align="center" gap="8px">
+          {icon ? <Icon name={icon} size={15} style={{ color: 'var(--text-muted)' }} /> : null}
+          <Text style={{ color: checked ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
+            {label}
+          </Text>
+        </Stack>
+      ) : null}
       <Box className="ap-switch-track" data-checked={checked ? 'true' : 'false'}>
         <Box className="ap-switch-thumb" aria-hidden="true" />
       </Box>

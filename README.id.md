@@ -15,7 +15,7 @@
 
 <p align="center">
   <a href="https://github.com/zypherianastrid/ArcPress/releases/latest">
-    <img src="docs/badges/release-v1.5.0-id.svg" alt="Unduh Installer Windows x64 v1.5.0" />
+    <img src="docs/badges/release-v1.6.0-id.svg" alt="Unduh Installer Windows x64 v1.6.0" />
   </a>
   <img src="docs/badges/tauri-v2.svg" alt="Tauri v2" />
   <img src="docs/badges/rust-engine-id.svg" alt="Rust Core" />
@@ -28,8 +28,12 @@
 
 **ArcPress** adalah software pengelola arsip desktop untuk Windows x64 yang dirancang untuk kecepatan tinggi dan UI tetap responsif pada file besar. Seluruh proses I/O file, kompresi, ekstraksi, kriptografi, checksum, serta komputasi GPU berjalan di backend native Rust, sedangkan antarmuka React + TypeScript berkomunikasi secara asinkron melalui Tauri IPC.
 
-### Fitur Utama (v1.5.0)
+### Fitur Utama (v1.6.0)
 
+- **Redesign Total UI/UX — Dark Graphite &amp; Aksen Sky Cyan (v1.6.0)**:
+  - **Estetika Dark Graphite Presisi**: Tema default Dark Graphite (`#141415` ruang kerja, `#0F0F10` bilah judul `36px` / sidebar `224px` / statusbar `28px` monospace, `#19191B` kartu, `#232325` kontrol tinggi, border tipis `#2B2B2E`) dipadukan aksen **Sky Cyan** (`#38BDF8`) serta dukungan penuh **Light Mode** adaptif (logo TitleBar beralih otomatis antara Dark &amp; Light).
+  - **Tipografi Offline Terintegrasi**: Memuat **Wix Madefor Display**, **Instrument Sans**, dan **Spline Sans Mono** secara lokal melalui Fontsource agar seluruh angka `tabular-nums`, path, dan hash tampil tajam tanpa ketergantungan jaringan.
+  - **Alur Kerja Terpadu di Semua Layar**: Layout split 12-kolom di Buat Arsip lengkap dengan estimator ukuran hijau &amp; skala kecepatan, pintasan `Jelajahi isi` di Ekstrak, header panel OS/Arsip berbingkai dengan CRC32 aksen cyan di Dual-Pane, Antrian dengan tombol `Jeda semua` / `Buka folder` &amp; warna status bar progres, kartu Checksum berdivider hairline + tombol `Salin` &amp; `Tempel` Ed25519, indikator `Tersimpan otomatis` &amp; versi `v1.6.0` di Pengaturan, serta tampilan ringkas Mini-Window / Batch (`axe_serious_critical: 0`, lulus 20/20 test E2E).
 - **Rebrand Total ArcPress &amp; Ikon Utama Light Adaptif (v1.5.0)**:
   - **Rebrand Menyeluruh**: Nama aplikasi desktop, installer, ekstensi Explorer Windows 11, dan dokumentasi beralih penuh ke **ArcPress** (`ArcPress_1.5.0_x64-setup.exe`).
   - **Ikon Utama Light + Switch Dark di Pengaturan**: Memakai `Arc-Press-Light.svg` sebagai ikon utama aplikasi, `.exe`/installer, favicon, dan tampilan default, sementara ikon gelap hanya dipakai pada TitleBar saat mode **Dark** diaktifkan di tab **Pengaturan**.
@@ -73,7 +77,7 @@
 
 <table>
   <tr>
-    <td align="center"><strong>Buat Arsip (Light Mode &amp; RAR5 Native)</strong></td>
+    <td align="center"><strong>Buat Arsip (Dark Graphite &amp; RAR5 Native)</strong></td>
     <td align="center"><strong>Ekstrak Arsip &amp; Ekstrak Cerdas</strong></td>
   </tr>
   <tr>
@@ -98,7 +102,7 @@
   </tr>
   <tr>
     <td align="center"><strong>Browser Arsip Dual-Pane (Arsip ↔ Lokal)</strong></td>
-    <td align="center"><strong>Light Mode, Aksen Windows &amp; Pengaturan GPU</strong></td>
+    <td align="center"><strong>Dark Graphite, Sky Cyan &amp; Pengaturan GPU</strong></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/03-browse-dual-pane.png" alt="Browser Dual Pane" width="100%"/></td>
@@ -153,9 +157,9 @@ Diukur pada build Release (`opt-level = 3`, `lto = "fat"`, `codegen-units = 1`) 
 
 ## Unduh Installer (Windows 64-bit)
 
-Unduh installer resmi 64-bit (NSIS) berikon ArcPress beserta registrasi menu klik-kanan Explorer dari [**GitHub Releases (`v1.5.0`)**](https://github.com/zypherianastrid/ArcPress/releases/tag/v1.5.0):
+Unduh installer resmi 64-bit (NSIS) berikon ArcPress beserta registrasi menu klik-kanan Explorer dari [**GitHub Releases (`v1.6.0`)**](https://github.com/zypherianastrid/ArcPress/releases/tag/v1.6.0):
 
-- **`ArcPress_1.5.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
+- **`ArcPress_1.6.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
 
 > Catatan Akselerasi GPU: Deteksi CUDA Driver &amp; OpenCL, pre-screening/benchmark entropi di GPU, dan manajemen batas VRAM berjalan otomatis pada GPU yang mendukung. Kompresi stream lossless penuh di GPU via NVIDIA nvCOMP aktif otomatis apabila `nvcomp64*.dll` diletakkan di sebelah `arcpress.exe` atau di `%CUDA_PATH%\bin`; bila belum terpasang, ArcPress beralih mulus ke CPU SIMD (`zlib-rs` AVX2 + `zstdmt`).
 

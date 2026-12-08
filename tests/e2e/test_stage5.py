@@ -91,6 +91,7 @@ def run_stage5_checks() -> None:
             json_row = page.locator("[data-testid^='browse-table-row-']", has_text="palet-warna.json").first
             json_row.click()
             preview_box = page.get_by_test_id("browse-preview-box")
+            preview_box.locator(".ap-preview-code").wait_for(state="visible", timeout=3000)
             assert "accent" in preview_box.inner_text() or "#7C9CFF" in preview_box.inner_text()
 
             # Filter with SearchField

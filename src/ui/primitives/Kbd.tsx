@@ -17,12 +17,13 @@ export function Kbd({ children, className }: KbdProps) {
         alignItems: 'center',
         padding: '2px 6px',
         borderRadius: 'var(--radius-xs)',
-        backgroundColor: 'var(--bg-surface)',
+        backgroundColor: 'var(--bg-dim)',
+        border: '1px solid var(--border-subtle)',
         color: 'var(--text-muted)',
         lineHeight: 1.2,
       }}
     >
-      <Text variant="caption" style={{ fontSize: 'var(--text-xs)', color: 'inherit' }}>
+      <Text variant="mono" style={{ fontSize: '12px', color: 'inherit' }}>
         {children}
       </Text>
     </Box>

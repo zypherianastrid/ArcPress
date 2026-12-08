@@ -337,10 +337,15 @@ export function MiniArchiveView({ archivePath, onExpandToFull }: MiniArchiveView
     <Stack gap="12px" flex={1} style={{ minHeight: 0 }} data-testid="mini-archive-window">
       {/* Compact WinRAR-style Header & Toolbar */}
       <Stack direction="row" align="center" justify="space-between" gap="10px" wrap="wrap">
-        <Stack gap="2px" style={{ minWidth: 0, flex: 1 }}>
-          <Text as="h1" variant="title" truncate>
-            {splitPathDirAndName(archivePath).name}
-          </Text>
+        <Stack gap="4px" style={{ minWidth: 0, flex: 1 }}>
+          <Stack direction="row" align="center" gap="8px" wrap="wrap">
+            <Text as="h1" variant="title" truncate>
+              {splitPathDirAndName(archivePath).name}
+            </Text>
+            <Text variant="mono" tone="muted">
+              {formatBytes(totalSize, locale)} · {entries.length} item
+            </Text>
+          </Stack>
           <Breadcrumb
             segments={breadcrumbSegments}
             onNavigate={(seg) => setCurrentFolder(seg.id)}
@@ -350,6 +355,7 @@ export function MiniArchiveView({ archivePath, onExpandToFull }: MiniArchiveView
           <Button
             variant="primary"
             icon="extract"
+            shortcut="Ctrl+Enter"
             loading={isRunning}
             onClick={() => void handleExtractAll()}
             data-testid="mini-extract-all-btn"
@@ -358,6 +364,7 @@ export function MiniArchiveView({ archivePath, onExpandToFull }: MiniArchiveView
           </Button>
           <Button
             size="sm"
+            icon="shield"
             onClick={() => void handleTest()}
             data-testid="mini-test-btn"
           >
@@ -366,6 +373,7 @@ export function MiniArchiveView({ archivePath, onExpandToFull }: MiniArchiveView
           <Button
             size="sm"
             variant="ghost"
+            icon="expand"
             onClick={() => onExpandToFull(archivePath)}
             data-testid="mini-expand-btn"
           >

@@ -55,6 +55,7 @@ export interface ExtractViewProps {
   externalArchivePaths?: string[];
   externalExtractMode?: 'smart' | 'here' | 'archiveFolder';
   onConsumeExternalArchive?: () => void;
+  onOpenInBrowse?: (archivePath: string) => void;
 }
 
 export function ExtractView({
@@ -63,6 +64,7 @@ export function ExtractView({
   externalArchivePaths,
   externalExtractMode,
   onConsumeExternalArchive,
+  onOpenInBrowse,
 }: ExtractViewProps) {
   const locale = useAppStore((s) => s.locale);
   const defaultExtractDir = useAppStore((s) => s.defaultExtractDir);
@@ -595,22 +597,34 @@ export function ExtractView({
                       : archivePath}
                   </Text>
                 </Stack>
-                {archiveSize > 0 ? (
-                  <Text variant="mono" tone="muted">
-                    {formatBytes(archiveSize, locale)}
-                  </Text>
-                ) : null}
-                <IconButton
-                  icon="close"
-                  label="Ganti arsip"
-                  size="sm"
-                  onClick={() => {
-                    setArchivePath('');
-                    setBatchArchives([]);
-                    setEntriesPreview([]);
-                    setDoneDir(null);
-                  }}
-                />
+                <Stack direction="row" align="center" gap="8px">
+                  {archiveSize > 0 ? (
+                    <Text variant="mono" tone="muted">
+                      {formatBytes(archiveSize, locale)}
+                    </Text>
+                  ) : null}
+                  {onOpenInBrowse ? (
+                    <Button
+                      size="sm"
+                      icon="eye"
+                      onClick={() => onOpenInBrowse(archivePath)}
+                      data-testid="extract-browse-btn"
+                    >
+                      {locale === 'en' ? 'Inspect' : 'Jelajahi isi'}
+                    </Button>
+                  ) : null}
+                  <IconButton
+                    icon="close"
+                    label="Ganti arsip"
+                    size="sm"
+                    onClick={() => {
+                      setArchivePath('');
+                      setBatchArchives([]);
+                      setEntriesPreview([]);
+                      setDoneDir(null);
+                    }}
+                  />
+                </Stack>
               </Box>
             )}
 
@@ -623,12 +637,29 @@ export function ExtractView({
                 onChange={setMode}
                 data-testid="extract-mode"
                 options={[
-                  { value: 'smart', label: t.extract.modeSmart },
-                  { value: 'archiveFolder', label: t.extract.modeArchiveFolder },
-                  { value: 'here', label: t.extract.modeHere },
-                  { value: 'custom', label: t.extract.modeCustom },
+                  { value: 'smart', label: t.extract.modeSmart, icon: 'sparkles' },
+                  { value: 'archiveFolder', label: t.extract.modeArchiveFolder, icon: 'archive' },
+                  { value: 'here', label: t.extract.modeHere, icon: 'place' },
+                  { value: 'custom', label: t.extract.modeCustom, icon: 'folder-plus' },
                 ]}
               />
+              <Text variant="caption" tone="muted">
+                {mode === 'archiveFolder'
+                  ? locale === 'en'
+                    ? 'Creates an archive-named subfolder automatically inside the source folder.'
+                    : 'Membuat subfolder bernama arsip secara otomatis di folder sumber agar file tidak berceceran.'
+                  : mode === 'smart'
+                    ? locale === 'en'
+                      ? 'Automatically avoids duplicate nested folders or loose root files.'
+                      : 'Menghindari folder ganda atau file berceceran di folder tujuan secara otomatis.'
+                    : mode === 'here'
+                      ? locale === 'en'
+                        ? 'Extracts archive contents directly into the current archive folder.'
+                        : 'Mengekstrak isi arsip langsung ke folder lokasi file arsip.'
+                      : locale === 'en'
+                        ? 'Extracts to the custom destination folder specified below.'
+                        : 'Mengekstrak ke folder tujuan khusus yang dipilih di bawah.'}
+              </Text>
             </Stack>
 
             <PathField
@@ -657,9 +688,12 @@ export function ExtractView({
                 }
               }}
             >
-              <Text variant="caption" weight="medium" style={{ color: 'inherit' }}>
-                {t.extract.advancedToggle}
-              </Text>
+              <Stack direction="row" align="center" gap="8px">
+                <Icon name="settings" size={15} style={{ color: 'var(--text-muted)' }} />
+                <Text variant="caption" weight="medium" style={{ color: 'inherit' }}>
+                  {t.extract.advancedToggle}
+                </Text>
+              </Stack>
               <Icon
                 name="chevron-down"
                 size={15}
@@ -802,13 +836,14 @@ export function ExtractView({
         ) : (
           <>
             <Stack flex={1} style={{ minWidth: 0 }}>
-              <Text tone="muted" truncate>
+              <Text variant="mono" tone="muted" truncate>
                 {archivePath ? `${t.extract.destinationLabel}: ${destDir}` : t.extract.emptyTitle}
               </Text>
             </Stack>
             <Button
               size="lg"
               variant="primary"
+              icon="extract"
               shortcut="Ctrl+Enter"
               disabled={!archivePath}
               onClick={() => void handleStartExtract()}

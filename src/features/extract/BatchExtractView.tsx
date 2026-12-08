@@ -253,6 +253,13 @@ export function BatchExtractView({
   });
   const doneCount = rows.filter((r) => Boolean(r.doneDir)).length;
   const firstDone = rows.find((r) => Boolean(r.doneDir))?.doneDir ?? null;
+  const overallPercent = Math.round(
+    rows.reduce(
+      (sum, r) =>
+        sum + (r.doneDir ? 100 : r.jobId ? (jobsMap[r.jobId]?.percent ?? 0) : 0),
+      0
+    ) / Math.max(1, rows.length)
+  );
 
   return (
     <Stack gap="14px" flex={1} style={{ minHeight: 0 }} data-testid="batch-extract-window">
@@ -282,10 +289,29 @@ export function BatchExtractView({
             </Text>
           </Stack>
         </Stack>
-        <Button size="sm" variant="ghost" onClick={onExpandToFull}>
+        <Button size="sm" variant="ghost" icon="expand" onClick={onExpandToFull}>
           {locale === 'en' ? 'Full Window' : 'Tampilan Penuh'}
         </Button>
       </Stack>
+
+      {paths.length > 1 ? (
+        <Box className="ap-card" style={{ padding: '12px 14px' }}>
+          <Stack gap="6px">
+            <Stack direction="row" justify="space-between" align="center">
+              <Text variant="caption" tone="muted">
+                {locale === 'en' ? 'Overall batch progress' : 'Total progres batch'}
+              </Text>
+              <Text variant="mono" tone={doneCount === paths.length ? 'success' : 'accent'} weight="semibold">
+                {overallPercent}%
+              </Text>
+            </Stack>
+            <ProgressBar
+              value={overallPercent}
+              tone={doneCount === paths.length ? 'success' : 'accent'}
+            />
+          </Stack>
+        </Box>
+      ) : null}
 
       <ScrollArea style={{ flex: 1 }}>
         <Stack gap="8px" style={{ paddingRight: '6px' }}>
@@ -308,7 +334,7 @@ export function BatchExtractView({
                     <Text weight="semibold" truncate>
                       {splitPathDirAndName(row.archivePath).name}
                     </Text>
-                    <Text variant="caption" tone="muted" truncate>
+                    <Text variant="mono" tone="muted" truncate>
                       → {row.doneDir ?? row.outputDir}
                     </Text>
                   </Stack>

@@ -63,10 +63,10 @@ def run_nanazip_parity_checks() -> None:
             page.on("pageerror", lambda err: errors.append(str(err)))
             page.goto(BASE_URL, wait_until="networkidle")
 
-            # 1. Verify arcpress-icon-light.svg brand logo in TitleBar (default light mode)
+            # 1. Verify arcpress-icon.svg brand logo in TitleBar (default dark mode matching AarchivePeak-Redesign)
             logo_img = page.locator(".ap-titlebar-logo img")
             assert logo_img.count() == 1, "Brand logo img missing in TitleBar"
-            assert "arcpress-icon-light.svg" in (logo_img.get_attribute("src") or ""), "Expected arcpress-icon-light.svg logo"
+            assert "arcpress-icon.svg" in (logo_img.get_attribute("src") or ""), "Expected arcpress-icon.svg logo"
             assert_zero_forbidden_native(page)
 
             # 2. Drop file in CreateView, switch to Settings & back -> queued file persists ([OPTIMASI-08])

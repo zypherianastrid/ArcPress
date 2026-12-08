@@ -100,8 +100,8 @@ const VALID_ACCEL_MODES = new Set<ProcessingEngineMode>(['auto', 'cpuOnly', 'gpu
 const VALID_GPU_BACKENDS = new Set<GpuBackendKind>(['auto', 'nvcomp', 'opencl', 'directCompute', 'vulkan', 'cpuFallback']);
 
 export const DEFAULT_SETTINGS: PersistedSettings = {
-  theme: 'light',
-  accent: 'windows',
+  theme: 'dark',
+  accent: 'blue',
   density: 'comfortable',
   reducedMotion: false,
   locale: 'id',
@@ -380,7 +380,7 @@ export const useAppStore = create<AppState>((set) => {
     activeNav: 'create',
     isMaximized: false,
     runtimeMeta: {
-      version: '1.5.0',
+      version: '1.6.0',
       platform: 'windows',
       arch: 'x86_64',
       threads: 8,

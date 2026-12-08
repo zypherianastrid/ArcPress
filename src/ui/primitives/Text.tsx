@@ -15,20 +15,22 @@ export interface TextProps extends Omit<BoxProps, 'as'> {
 
 const variantStyles: Record<TextVariant, React.CSSProperties> = {
   h1: {
+    fontFamily: 'var(--font-headline)',
     fontSize: 'var(--text-xl)',
-    fontWeight: 'var(--font-bold)',
-    letterSpacing: '-0.01em',
-    lineHeight: 'var(--leading-tight)',
+    fontWeight: 'var(--font-medium)',
+    letterSpacing: '-0.25px',
+    lineHeight: '30px',
   },
   h2: {
+    fontFamily: 'var(--font-headline)',
     fontSize: 'var(--text-lg)',
-    fontWeight: 'var(--font-semibold)',
-    lineHeight: 'var(--leading-tight)',
+    fontWeight: 'var(--font-medium)',
+    lineHeight: '24px',
   },
   title: {
     fontSize: 'var(--text-md)',
-    fontWeight: 'var(--font-semibold)',
-    lineHeight: 'var(--leading-base)',
+    fontWeight: 'var(--font-medium)',
+    lineHeight: '20px',
   },
   body: {
     fontSize: 'var(--text-base)',

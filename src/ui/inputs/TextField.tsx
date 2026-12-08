@@ -20,6 +20,7 @@ export interface EditableSurfaceProps {
   ariaValueMax?: number;
   onKeyDown?: (event: React.KeyboardEvent<HTMLElement>) => void;
   onSubmit?: () => void;
+  style?: React.CSSProperties;
   testId?: string;
 }
 
@@ -44,6 +45,7 @@ export function EditableSurface({
   ariaValueMax,
   onKeyDown,
   onSubmit,
+  style,
   testId,
 }: EditableSurfaceProps) {
   const ref = useRef<HTMLElement | null>(null);
@@ -95,6 +97,7 @@ export function EditableSurface({
         suppressContentEditableWarning
         spellCheck={false}
         className="ap-editable"
+        style={style}
         onInput={syncValue}
         onPaste={(e) => {
           if (disabled || readOnly) {

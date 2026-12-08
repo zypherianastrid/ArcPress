@@ -115,11 +115,11 @@ def run_stage2_checks() -> None:
             assert page.locator("[data-testid='open-showcase-btn']").count() == 0
 
             logo_img = page.locator(".ap-titlebar-logo img")
-            assert "arcpress-icon-light.svg" in (logo_img.get_attribute("src") or "")
-            page.get_by_test_id("preview-theme").get_by_text("Dark", exact=True).click()
             assert "arcpress-icon.svg" in (logo_img.get_attribute("src") or "")
             page.get_by_test_id("preview-theme").get_by_text("Light", exact=True).click()
             assert "arcpress-icon-light.svg" in (logo_img.get_attribute("src") or "")
+            page.get_by_test_id("preview-theme").get_by_text("Dark", exact=True).click()
+            assert "arcpress-icon.svg" in (logo_img.get_attribute("src") or "")
 
             page.get_by_test_id("settings-reset-btn").click()
             confirm = page.get_by_test_id("settings-reset-confirm")

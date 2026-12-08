@@ -15,6 +15,7 @@ import {
   useToastStore,
 } from '@/ui';
 import { cancelJob, pauseJob, resumeJob, setMaxConcurrency } from '@/ipc/archive';
+import { revealInExplorer } from '@/ipc/system';
 import { localizeError } from '@/i18n/errors';
 import { useT } from '@/i18n/strings';
 import { useAppStore } from '@/stores/useAppStore';
@@ -140,6 +141,18 @@ export function QueueView() {
     }
   };
 
+  const runningCount = useMemo(
+    () => allJobs.filter((j) => j.status === 'running').length,
+    [allJobs]
+  );
+
+  const handlePauseAll = async () => {
+    const runningJobs = allJobs.filter((j) => j.status === 'running');
+    for (const job of runningJobs) {
+      await handlePauseResume(job);
+    }
+  };
+
   return (
     <Stack gap="16px" flex={1} style={{ minHeight: 0 }} data-testid="queue-view">
       {/* Header matching Queue.dc.html */}
@@ -157,9 +170,9 @@ export function QueueView() {
             onChange={setFilter}
             data-testid="queue-filter"
             options={[
-              { value: 'all', label: `${locale === 'en' ? 'All' : 'Semua'} ${allJobs.length}` },
-              { value: 'active', label: `${locale === 'en' ? 'Active' : 'Aktif'} ${activeCount}` },
-              { value: 'done', label: `${locale === 'en' ? 'Done' : 'Selesai'} ${doneCount}` },
+              { value: 'all', label: `${locale === 'en' ? 'All' : 'Semua'} ${allJobs.length}`, icon: 'queue' },
+              { value: 'active', label: `${locale === 'en' ? 'Active' : 'Aktif'} ${activeCount}`, icon: 'play' },
+              { value: 'done', label: `${locale === 'en' ? 'Done' : 'Selesai'} ${doneCount}`, icon: 'check' },
             ]}
           />
           <Box style={{ width: '160px' }}>
@@ -175,8 +188,19 @@ export function QueueView() {
               ]}
             />
           </Box>
+          {runningCount > 0 ? (
+            <Button
+              size="sm"
+              icon="pause"
+              onClick={() => void handlePauseAll()}
+              data-testid="queue-pause-all-btn"
+            >
+              {locale === 'en' ? 'Pause all' : 'Jeda semua'}
+            </Button>
+          ) : null}
           <Button
             size="sm"
+            variant="secondary"
             icon="shield"
             onClick={() => setActiveNav('tools')}
             data-testid="queue-tools-btn"
@@ -184,7 +208,7 @@ export function QueueView() {
             {t.queue.toolsBtn}
           </Button>
           {doneCount > 0 ? (
-            <Button size="sm" variant="ghost" onClick={clearCompleted}>
+            <Button size="sm" variant="ghost" icon="cleaning" onClick={clearCompleted}>
               {t.queue.clearDoneBtn}
             </Button>
           ) : null}
@@ -287,6 +311,26 @@ export function QueueView() {
                         onClick={() => retryJobLocal(job.jobId)}
                       />
                     ) : null}
+                    {job.status === 'completed' && job.outputPath ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon="folder"
+                        onClick={() => {
+                          if (isTauriRuntime()) {
+                            void revealInExplorer(job.outputPath!);
+                          } else {
+                            pushToast({
+                              tone: 'info',
+                              title: locale === 'en' ? 'Output path' : 'Lokasi hasil',
+                              description: job.outputPath!,
+                            });
+                          }
+                        }}
+                      >
+                        {locale === 'en' ? 'Open folder' : 'Buka folder'}
+                      </Button>
+                    ) : null}
                     <IconButton
                       icon="close"
                       label={isActive ? 'Batalkan' : 'Hapus'}
@@ -296,13 +340,26 @@ export function QueueView() {
                     />
                   </Stack>
 
-                  <ProgressBar value={job.percent} />
+                  <ProgressBar
+                    value={job.percent}
+                    tone={
+                      job.status === 'completed'
+                        ? 'success'
+                        : job.status === 'paused'
+                          ? 'warning'
+                          : 'accent'
+                    }
+                  />
 
                   <Stack direction="row" justify="space-between" align="center">
-                    <Text variant="mono" tone="muted">
+                    <Text
+                      variant="mono"
+                      tone={job.status === 'completed' ? 'success' : 'muted'}
+                      weight={job.status === 'completed' ? 'semibold' : 'regular'}
+                    >
                       {Math.round(job.percent)}%
                     </Text>
-                    <Text variant="caption" tone="muted" className="ap-num">
+                    <Text variant="mono" tone="muted">
                       {rightCaption}
                     </Text>
                   </Stack>

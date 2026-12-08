@@ -1,24 +1,23 @@
 @layer components {
   .ap-dropzone {
-    border: 1.5px dashed var(--border-dashed);
-    border-radius: var(--radius-lg);
-    min-height: 72px;
-    padding: 14px 18px;
+    border: 1px dashed var(--border-dashed);
+    border-radius: var(--radius-sm);
+    min-height: 76px;
+    padding: 20px 24px;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 12px;
-    color: var(--text-nav);
+    color: var(--text-secondary);
     background-color: var(--bg-dropzone);
     cursor: pointer;
     transition: border-color var(--duration-fast) var(--ease-standard),
       background-color var(--duration-fast) var(--ease-standard),
-      color var(--duration-fast) var(--ease-standard),
-      transform var(--duration-fast) var(--ease-out);
+      color var(--duration-fast) var(--ease-standard);
   }
 
   .ap-dropzone:hover {
-    border-color: var(--border-control);
+    border-color: var(--text-muted);
     color: var(--text-primary);
   }
 
@@ -26,7 +25,6 @@
     border-color: var(--accent);
     background-color: var(--accent-subtle);
     color: var(--text-primary);
-    transform: scale(1.005);
   }
 
   .ap-dropzone[data-disabled='true'] {

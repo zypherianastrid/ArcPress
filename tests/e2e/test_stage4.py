@@ -124,7 +124,7 @@ def run_stage4_checks() -> None:
                 assert item["top"] >= fmt_metrics["top"] - 0.5
                 assert item["bottom"] <= fmt_metrics["bottom"] + 0.5
 
-            assert "Ctrl+Enter" not in page.get_by_test_id("create-start-btn").inner_text()
+            assert "Ctrl+Enter" in page.get_by_test_id("create-start-btn").inner_text()
 
             page.get_by_test_id("create-format-zip").click()
             assert ".zip" in save_field.inner_text()

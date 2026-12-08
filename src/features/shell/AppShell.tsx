@@ -514,6 +514,10 @@ export function AppShell() {
             setDroppedExtractBatch([]);
             setDroppedExtractMode(undefined);
           }}
+          onOpenInBrowse={(path) => {
+            setDroppedBrowseArchive(path);
+            setActiveNav('browse');
+          }}
         />
       </Box>
       <Box style={paneStyle('browse')}>
@@ -597,8 +601,12 @@ export function AppShell() {
                       }
                     }}
                   >
-                    <Icon name={item.icon} size={18} />
-                    <Text truncate>{t.nav[item.labelKey]}</Text>
+                    <Icon
+                      name={item.icon}
+                      size={18}
+                      style={{ color: isActive ? 'var(--accent)' : 'var(--text-muted)' }}
+                    />
+                    <Text truncate style={{ fontWeight: 'var(--font-medium)' }}>{t.nav[item.labelKey]}</Text>
                   </Box>
                 );
               })}
@@ -653,12 +661,12 @@ export function AppShell() {
       </Box>
 
       <Box as="footer" className="ap-statusbar" data-testid="app-statusbar">
-        <Text variant="caption" tone="muted">
+        <Text variant="mono" tone="muted" style={{ color: 'var(--text-muted)' }}>
           {primaryRunning
             ? `${runningJobs.length} ${t.statusbar.activeJobs} · ${formatSpeed(primaryRunning.speedBytesPerSec, locale)} · ETA ${formatEta(primaryRunning.etaSeconds)}`
             : `${t.statusbar.ready} · ${runtimeMeta.threads} ${t.statusbar.threads}`}
         </Text>
-        <Text variant="caption" tone="muted">
+        <Text variant="mono" tone="muted" style={{ color: 'var(--text-muted)' }}>
           v{runtimeMeta.version} · {t.statusbar.stageHint}
         </Text>
       </Box>

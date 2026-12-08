@@ -80,11 +80,11 @@ export async function inspectPathsMetadata(paths: string[]): Promise<PathMetaInf
 }
 
 export async function getWindowsAccentColor(): Promise<string> {
-  if (!isTauriRuntime()) return '#2A6F97';
+  if (!isTauriRuntime()) return '#0EA5E9';
   try {
     return await invoke<string>('get_windows_accent_color');
   } catch {
-    return '#2A6F97';
+    return '#0EA5E9';
   }
 }
 

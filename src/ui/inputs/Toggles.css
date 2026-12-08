@@ -14,11 +14,11 @@
   }
 
   .ap-checkbox-box {
-    width: 18px;
-    height: 18px;
+    width: 16px;
+    height: 16px;
     border-radius: var(--radius-xs);
-    background-color: var(--bg-sunken);
-    border: 1.5px solid var(--border-control);
+    background-color: var(--bg-dim);
+    border: 1px solid var(--border-subtle);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -108,18 +108,21 @@
   }
 
   .ap-switch-track {
-    width: 38px;
-    height: 22px;
+    width: 40px;
+    height: 20px;
     border-radius: var(--radius-pill);
-    background-color: #cbd2db;
+    background-color: var(--bg-hover);
+    border: 1px solid var(--border-subtle);
     position: relative;
     flex: none;
     transition: background-color var(--duration-fast) var(--ease-standard),
+      border-color var(--duration-fast) var(--ease-standard),
       transform var(--duration-fast) var(--ease-out);
   }
 
   .ap-switch-track[data-checked='true'] {
     background-color: var(--accent);
+    border-color: var(--accent);
   }
 
   .ap-switch-row:active:not([aria-disabled='true']) .ap-switch-track {
@@ -128,25 +131,23 @@
 
   .ap-switch-thumb {
     position: absolute;
-    left: 3px;
-    top: 3px;
-    width: 16px;
-    height: 16px;
+    left: 2px;
+    top: 2px;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
-    background-color: #ffffff;
-    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.14);
+    background-color: var(--text-muted);
     transform: translateX(0);
     transition: transform var(--duration-base) var(--ease-spring),
-      background-color var(--duration-fast) var(--ease-standard),
-      box-shadow var(--duration-fast) var(--ease-out);
-  }
-
-  .ap-switch-row:hover:not([aria-disabled='true']) .ap-switch-thumb {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+      background-color var(--duration-fast) var(--ease-standard);
   }
 
   .ap-switch-track[data-checked='true'] .ap-switch-thumb {
-    background-color: #ffffff;
-    transform: translateX(16px);
+    width: 16px;
+    height: 16px;
+    top: 1px;
+    left: 1px;
+    background-color: var(--accent-contrast);
+    transform: translateX(20px);
   }
 }

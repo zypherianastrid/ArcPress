@@ -2,13 +2,14 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { Box } from '@/ui/primitives/Box';
 import { Stack } from '@/ui/primitives/Stack';
 import { Text } from '@/ui/primitives/Text';
-import { Icon } from '@/ui/primitives/Icon';
+import { Icon, type IconName } from '@/ui/primitives/Icon';
 import { usePresence } from '@/motion/useMotion';
 import './Choices.css';
 
 export interface SelectOption<T extends string> {
   value: T;
   label: string;
+  badge?: string;
 }
 
 export interface SelectProps<T extends string> {
@@ -139,7 +140,14 @@ export function Select<T extends string>({
               onClick={() => commitIdx(idx)}
             >
               <Text>{opt.label}</Text>
-              {opt.value === value ? <Icon name="check" size={14} /> : null}
+              <Stack direction="row" align="center" gap="6px">
+                {opt.badge ? (
+                  <Text variant="mono" style={{ color: 'var(--text-muted)' }}>
+                    {opt.badge}
+                  </Text>
+                ) : null}
+                {opt.value === value ? <Icon name="check" size={14} /> : null}
+              </Stack>
             </Box>
           ))}
         </Box>
@@ -150,7 +158,9 @@ export function Select<T extends string>({
 
 export interface SliderProps {
   label?: string;
+  labelIcon?: IconName;
   valueLabel?: string;
+  ticks?: string[];
   value: number;
   min?: number;
   max?: number;
@@ -162,7 +172,9 @@ export interface SliderProps {
 
 export function Slider({
   label,
+  labelIcon,
   valueLabel,
+  ticks,
   value,
   min = 0,
   max = 100,
@@ -229,8 +241,17 @@ export function Slider({
     <Stack gap="4px">
       {label || valueLabel ? (
         <Stack direction="row" justify="space-between" align="center">
-          <Text>{label}</Text>
-          <Text tone="muted">{valueLabel ?? String(value)}</Text>
+          <Stack direction="row" align="center" gap="6px">
+            {labelIcon ? (
+              <Icon name={labelIcon} size={15} style={{ color: 'var(--text-muted)' }} />
+            ) : null}
+            <Text variant="caption" style={{ color: 'var(--text-secondary)' }}>
+              {label}
+            </Text>
+          </Stack>
+          <Text variant="caption" weight="medium" style={{ color: 'var(--accent)' }}>
+            {valueLabel ?? String(value)}
+          </Text>
         </Stack>
       ) : null}
       <Box
@@ -265,6 +286,15 @@ export function Slider({
           aria-hidden="true"
         />
       </Box>
+      {ticks && ticks.length > 0 ? (
+        <Stack direction="row" justify="space-between" align="center">
+          {ticks.map((tick) => (
+            <Text key={tick} variant="mono" style={{ color: 'var(--text-muted)' }}>
+              {tick}
+            </Text>
+          ))}
+        </Stack>
+      ) : null}
     </Stack>
   );
 }
@@ -272,6 +302,8 @@ export function Slider({
 export interface SegmentedOption<T extends string> {
   value: T;
   label: string;
+  icon?: IconName;
+  dotColor?: string;
   testId?: string;
 }
 
@@ -345,7 +377,29 @@ export function SegmentedControl<T extends string>({
               }
             }}
           >
-            <Text style={{ color: 'inherit', fontWeight: 'inherit' }}>{opt.label}</Text>
+            <Text style={{ color: 'inherit', fontWeight: 'inherit', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              {opt.icon ? (
+                <Icon
+                  name={opt.icon}
+                  size={15}
+                  style={{ color: selected ? 'var(--accent)' : 'var(--text-muted)' }}
+                />
+              ) : null}
+              {opt.dotColor ? (
+                <Box
+                  as="span"
+                  aria-hidden="true"
+                  style={{
+                    width: '8px',
+                    height: '8px',
+                    borderRadius: '9999px',
+                    backgroundColor: opt.dotColor,
+                    flex: 'none',
+                  }}
+                />
+              ) : null}
+              <span>{opt.label}</span>
+            </Text>
           </Box>
         );
       })}
@@ -356,6 +410,7 @@ export function SegmentedControl<T extends string>({
 export interface TabItem<T extends string> {
   value: T;
   label: string;
+  icon?: IconName;
   content: React.ReactNode;
 }
 
@@ -434,6 +489,13 @@ export function Tabs<T extends string>({
                 }
               }}
             >
+              {item.icon ? (
+                <Icon
+                  name={item.icon}
+                  size={15}
+                  style={{ color: selected ? 'var(--accent)' : 'var(--text-muted)' }}
+                />
+              ) : null}
               <Text style={{ color: 'inherit', fontWeight: 'inherit' }}>{item.label}</Text>
             </Box>
           );

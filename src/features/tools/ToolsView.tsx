@@ -404,6 +404,7 @@ export function ToolsView({
           {
             value: 'checksum',
             label: t.tools.checksumTab,
+            icon: 'tag',
             content: (
               <Box className="ap-card" style={{ padding: '18px' }}>
                 <Stack gap="14px">
@@ -443,6 +444,7 @@ export function ToolsView({
                   <Stack direction="row" gap="10px">
                     <Button
                       variant="primary"
+                      icon="bolt"
                       loading={csLoading}
                       onClick={() => void runChecksum()}
                       data-testid="tools-checksum-run"
@@ -451,6 +453,8 @@ export function ToolsView({
                     </Button>
                     <Button
                       size="sm"
+                      variant="secondary"
+                      icon="file"
                       onClick={() => void handleSaveSha256()}
                       data-testid="tools-save-sha256"
                     >
@@ -460,12 +464,26 @@ export function ToolsView({
 
                   {csResult ? (
                     <Box
-                      className="ap-advanced-panel"
                       data-testid="tools-checksum-result"
-                      style={{ marginTop: '6px' }}
+                      style={{
+                        marginTop: '6px',
+                        backgroundColor: 'var(--bg-dim)',
+                        border: '1px solid var(--border-subtle)',
+                        borderRadius: 'var(--radius-md)',
+                        overflow: 'hidden',
+                      }}
                     >
-                      <Stack direction="row" align="center" justify="space-between">
-                        <Text weight="semibold" className="ap-num">
+                      <Stack
+                        direction="row"
+                        align="center"
+                        justify="space-between"
+                        style={{
+                          padding: '10px 14px',
+                          backgroundColor: 'var(--bg-elevated)',
+                          borderBottom: '1px solid var(--border-subtle)',
+                        }}
+                      >
+                        <Text variant="mono" weight="semibold">
                           {locale === 'en' ? 'Result' : 'Hasil'} ({formatBytes(csResult.sizeBytes, locale)} · {csResult.itemCount} file)
                         </Text>
                         {csResult.matchesExpected === true ? (
@@ -484,23 +502,35 @@ export function ToolsView({
                           ['CRC64', csResult.crc64.toUpperCase()],
                           ['CRC32', csResult.crc32.toUpperCase()],
                         ] as const
-                      ).map(([alg, hex]) => (
-                        <Stack key={alg} direction="row" align="center" justify="space-between" gap="8px">
-                          <Text tone="muted" style={{ minWidth: '72px' }}>
+                      ).map(([alg, hex], idx) => (
+                        <Stack
+                          key={alg}
+                          direction="row"
+                          align="center"
+                          justify="space-between"
+                          gap="10px"
+                          style={{
+                            padding: '8px 14px',
+                            borderTop: idx > 0 ? '1px solid var(--border-subtle)' : undefined,
+                          }}
+                        >
+                          <Text variant="mono" tone="muted" style={{ minWidth: '72px' }}>
                             {alg}
                           </Text>
                           <Text variant="mono" truncate style={{ flex: 1 }}>
                             {hex}
                           </Text>
-                          <IconButton
-                            icon="copy"
-                            label={`Salin ${alg}`}
+                          <Button
                             size="sm"
+                            variant="ghost"
+                            icon="copy"
                             onClick={() => {
                               void copyTextToClipboard(hex);
                               pushToast({ tone: 'info', title: `${alg} disalin` });
                             }}
-                          />
+                          >
+                            {locale === 'en' ? 'Copy' : 'Salin'}
+                          </Button>
                         </Stack>
                       ))}
                     </Box>
@@ -511,11 +541,14 @@ export function ToolsView({
                     style={{ marginTop: '6px' }}
                   >
                     <Stack gap="10px">
-                      <Text weight="semibold">
-                        {locale === 'en'
-                          ? 'Batch Manifest Verifier (.sha256 / .sfv)'
-                          : 'Verifikasi Batch Manifest (.sha256 / .sfv)'}
-                      </Text>
+                      <Stack direction="row" align="center" gap="8px">
+                        <Icon name="checklist" size={16} style={{ color: 'var(--accent)' }} />
+                        <Text weight="semibold">
+                          {locale === 'en'
+                            ? 'Batch Manifest Verifier (.sha256 / .sfv)'
+                            : 'Verifikasi Batch Manifest (.sha256 / .sfv)'}
+                        </Text>
+                      </Stack>
                       <PathField
                         label={locale === 'en' ? 'Manifest file path' : 'File manifest checksum'}
                         value={batchManifestPath}
@@ -531,6 +564,7 @@ export function ToolsView({
                       <Stack direction="row" gap="10px">
                         <Button
                           variant="secondary"
+                          icon="checklist"
                           loading={batchLoading}
                           onClick={() => void runBatchManifestVerify()}
                           data-testid="tools-batch-verify-btn"
@@ -576,6 +610,7 @@ export function ToolsView({
           {
             value: 'test',
             label: 'Uji Integritas',
+            icon: 'shield',
             content: (
               <Box className="ap-card" style={{ padding: '18px' }}>
                 <Stack gap="14px">
@@ -610,6 +645,7 @@ export function ToolsView({
           {
             value: 'convert',
             label: 'Konversi',
+            icon: 'swap',
             content: (
               <Box className="ap-card" style={{ padding: '18px' }}>
                 <Stack gap="14px">
@@ -653,6 +689,7 @@ export function ToolsView({
                   />
                   <Button
                     variant="primary"
+                    icon="swap"
                     onClick={() => void runConvert()}
                     data-testid="tools-convert-run"
                   >
@@ -665,6 +702,7 @@ export function ToolsView({
           {
             value: 'merge',
             label: 'Gabung Arsip',
+            icon: 'merge',
             content: (
               <Box className="ap-card" style={{ padding: '18px' }}>
                 <Stack gap="14px">
@@ -725,6 +763,7 @@ export function ToolsView({
                   </Grid>
                   <Button
                     variant="primary"
+                    icon="merge"
                     disabled={mergeSources.length < 2}
                     onClick={() => void runMerge()}
                     data-testid="tools-merge-run"
@@ -738,14 +777,18 @@ export function ToolsView({
           {
             value: 'security',
             label: locale === 'en' ? 'Vault & Ed25519' : 'Brankas & Ed25519',
+            icon: 'lock',
             content: (
               <Stack gap="14px">
                 <Box className="ap-card" style={{ padding: '18px' }}>
                   <Stack gap="12px">
                     <Stack direction="row" align="center" justify="space-between">
-                      <Text variant="title">
-                        {locale === 'en' ? 'Ed25519 Digital Signature (.apsig)' : 'Tanda Tangan Digital Ed25519 (.apsig)'}
-                      </Text>
+                      <Stack direction="row" align="center" gap="8px">
+                        <Icon name="key" size={16} style={{ color: 'var(--accent)' }} />
+                        <Text variant="title">
+                          {locale === 'en' ? 'Ed25519 Digital Signature (.apsig)' : 'Tanda Tangan Digital Ed25519 (.apsig)'}
+                        </Text>
+                      </Stack>
                       {edStatus ? (
                         <Badge tone={edStatus.valid ? 'success' : 'danger'} data-testid="tools-ed25519-status">
                           {edStatus.text}
@@ -758,25 +801,46 @@ export function ToolsView({
                       onChange={setEdTargetFile}
                       onBrowse={() => void pickFilesDialog({ multiple: false }).then((p) => p[0] && setEdTargetFile(p[0]))}
                     />
-                    <TextField
-                      label={locale === 'en' ? 'Public key (hex)' : 'Public key (hex)'}
-                      value={edPublicKeyHex}
-                      onChange={setEdPublicKeyHex}
-                      placeholder="64-hex Ed25519 public key…"
-                    />
+                    <Stack direction="row" align="end" gap="8px">
+                      <Box style={{ flex: 1 }}>
+                        <TextField
+                          label={locale === 'en' ? 'Public key (hex)' : 'Public key (hex)'}
+                          value={edPublicKeyHex}
+                          onChange={setEdPublicKeyHex}
+                          placeholder="64-hex Ed25519 public key…"
+                        />
+                      </Box>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon="paste"
+                        onClick={() => {
+                          void (async () => {
+                            try {
+                              const clip = await navigator.clipboard?.readText?.();
+                              if (clip) setEdPublicKeyHex(clip.trim());
+                            } catch {
+                              // Ignore clipboard permission denials in non-focused contexts
+                            }
+                          })();
+                        }}
+                      >
+                        {locale === 'en' ? 'Paste' : 'Tempel'}
+                      </Button>
+                    </Stack>
                     <TextField
                       label={locale === 'en' ? 'Signature file (.apsig)' : 'File tanda tangan (.apsig)'}
                       value={edSigPath}
                       onChange={setEdSigPath}
                     />
                     <Stack direction="row" gap="8px" wrap="wrap">
-                      <Button size="sm" variant="secondary" onClick={() => void handleGenerateKeypair()} data-testid="tools-ed25519-gen-btn">
+                      <Button size="sm" variant="secondary" icon="key" onClick={() => void handleGenerateKeypair()} data-testid="tools-ed25519-gen-btn">
                         {locale === 'en' ? 'Generate Ed25519 Key' : 'Buat Kunci Ed25519'}
                       </Button>
-                      <Button size="sm" variant="primary" onClick={() => void handleSignEd25519()} data-testid="tools-ed25519-sign-btn">
+                      <Button size="sm" variant="primary" icon="shield" onClick={() => void handleSignEd25519()} data-testid="tools-ed25519-sign-btn">
                         {locale === 'en' ? 'Sign Archive' : 'Tandatangani Arsip'}
                       </Button>
-                      <Button size="sm" onClick={() => void handleVerifyEd25519()} data-testid="tools-ed25519-verify-btn">
+                      <Button size="sm" icon="checklist" onClick={() => void handleVerifyEd25519()} data-testid="tools-ed25519-verify-btn">
                         {locale === 'en' ? 'Verify .apsig' : 'Verifikasi .apsig'}
                       </Button>
                     </Stack>
@@ -786,9 +850,12 @@ export function ToolsView({
                 <Box className="ap-card" style={{ padding: '18px' }}>
                   <Stack gap="12px">
                     <Stack direction="row" align="center" justify="space-between">
-                      <Text variant="title">
-                        {locale === 'en' ? 'Cascade Vault (AES-256-GCM + BLAKE3)' : 'Brankas Cascade (AES-256-GCM + BLAKE3)'}
-                      </Text>
+                      <Stack direction="row" align="center" gap="8px">
+                        <Icon name="lock" size={16} style={{ color: 'var(--accent)' }} />
+                        <Text variant="title">
+                          {locale === 'en' ? 'Cascade Vault (AES-256-GCM + BLAKE3)' : 'Brankas Cascade (AES-256-GCM + BLAKE3)'}
+                        </Text>
+                      </Stack>
                       {cascadeStatus ? (
                         <Badge tone="success" data-testid="tools-cascade-status">
                           {cascadeStatus}
@@ -808,10 +875,10 @@ export function ToolsView({
                       showStrengthMeter={false}
                     />
                     <Stack direction="row" gap="8px">
-                      <Button size="sm" variant="primary" onClick={() => void handleCascadeEncrypt()} data-testid="tools-cascade-encrypt-btn">
+                      <Button size="sm" variant="primary" icon="lock" onClick={() => void handleCascadeEncrypt()} data-testid="tools-cascade-encrypt-btn">
                         {locale === 'en' ? 'Lock into .apvault' : 'Enkripsi ke .apvault'}
                       </Button>
-                      <Button size="sm" onClick={() => void handleCascadeDecrypt()} data-testid="tools-cascade-decrypt-btn">
+                      <Button size="sm" icon="key" onClick={() => void handleCascadeDecrypt()} data-testid="tools-cascade-decrypt-btn">
                         {locale === 'en' ? 'Unlock .apvault' : 'Buka .apvault'}
                       </Button>
                     </Stack>

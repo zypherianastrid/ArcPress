@@ -89,7 +89,7 @@
   .ap-table-card {
     background-color: var(--bg-surface);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-xl);
+    border-radius: var(--radius-lg);
     overflow: hidden;
     display: flex;
     flex-direction: column;
@@ -102,9 +102,11 @@
     height: 36px;
     padding: 0 16px;
     gap: 12px;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     font-size: var(--text-sm);
-    border-bottom: 1px solid var(--border-default);
+    font-weight: var(--font-medium);
+    background-color: var(--bg-sunken);
+    border-bottom: 1px solid var(--border-subtle);
     flex: none;
     overflow: hidden;
     user-select: none;
@@ -160,15 +162,16 @@
     height: 40px;
     padding: 0 16px;
     gap: 12px;
+    border-bottom: 1px solid var(--border-subtle);
     cursor: pointer;
     transition: background-color var(--duration-fast) var(--ease-standard);
   }
 
   .ap-table-row:hover {
-    background-color: var(--bg-elevated);
+    background-color: var(--bg-sunken);
   }
 
   .ap-table-row[aria-selected='true'] {
-    background-color: var(--accent-subtle);
+    background-color: var(--bg-elevated);
   }
 }

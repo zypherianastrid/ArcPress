@@ -10,7 +10,7 @@ function isTauriRuntime(): boolean {
 export async function fetchAppMeta(): Promise<AppRuntimeMeta> {
   if (!isTauriRuntime()) {
     return {
-      version: '1.5.0',
+      version: '1.6.0',
       platform: 'windows',
       arch: 'x86_64',
       threads: typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 8,

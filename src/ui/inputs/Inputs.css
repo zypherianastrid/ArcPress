@@ -8,10 +8,10 @@
 
   .ap-field-box {
     min-height: var(--control-height);
-    padding: 0 14px;
-    border-radius: var(--radius-md);
-    background-color: var(--bg-surface);
-    border: 1px solid var(--border-default);
+    padding: 0 12px;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-dim);
+    border: 1px solid var(--border-subtle);
     display: flex;
     align-items: center;
     gap: 8px;
@@ -22,12 +22,12 @@
   }
 
   .ap-field-box:hover:not([data-disabled='true']) {
-    border-color: var(--border-dashed);
+    border-color: var(--border-strong);
   }
 
   .ap-field-box:focus-within:not([data-disabled='true']) {
     border-color: var(--accent);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
   }
 
   .ap-field-box[data-invalid='true'] {
@@ -111,9 +111,9 @@
     gap: 6px;
     padding: 5px 10px;
     min-height: var(--control-height);
-    border-radius: var(--radius-md);
-    background-color: var(--bg-sunken);
-    border: 1px solid var(--border-control);
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-dim);
+    border: 1px solid var(--border-subtle);
     transition: border-color var(--duration-fast) var(--ease-standard);
   }
 

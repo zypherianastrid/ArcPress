@@ -77,19 +77,19 @@ def run_stage1_checks() -> None:
                     };
                 }"""
             )
-            assert tokens["bgApp"] == "#f6f7f9", f"Unexpected default light --bg-app: {tokens['bgApp']}"
+            assert tokens["bgApp"] == "#141415", f"Unexpected default dark --bg-app: {tokens['bgApp']}"
             assert tokens["accent"] != "", "Default --accent must be set"
             assert tokens["durationFast"] == "150ms", f"Unexpected --duration-fast: {tokens['durationFast']}"
             assert tokens["durationBase"] == "220ms", f"Unexpected --duration-base: {tokens['durationBase']}"
-            assert tokens["titlebarH"] == "48px", f"Unexpected --titlebar-height: {tokens['titlebarH']}"
+            assert tokens["titlebarH"] == "36px", f"Unexpected --titlebar-height: {tokens['titlebarH']}"
             assert tokens["easeOut"] != "", "--ease-out token must be set"
 
             # 3. Custom TitleBar structure & visual parity
             titlebar = page.get_by_test_id("custom-titlebar")
             assert titlebar.is_visible(), "Custom TitleBar not visible"
             tb_box = titlebar.bounding_box()
-            assert tb_box is not None and abs(tb_box["height"] - 48.0) <= 1.0, (
-                f"Expected TitleBar height ~48px, got {tb_box}"
+            assert tb_box is not None and abs(tb_box["height"] - 36.0) <= 1.0, (
+                f"Expected TitleBar height ~36px, got {tb_box}"
             )
             assert titlebar.inner_text().strip() == "ArcPress", (
                 f"Expected only ArcPress in TitleBar without tab subtitle, got: {titlebar.inner_text()!r}"
@@ -99,7 +99,7 @@ def run_stage1_checks() -> None:
             # Light/Dark logo switches cleanly with theme
             logo_img = page.locator(".ap-titlebar-logo img")
             assert logo_img.count() == 1
-            assert "arcpress-icon-light.svg" in (logo_img.get_attribute("src") or "")
+            assert "arcpress-icon.svg" in (logo_img.get_attribute("src") or "")
 
             # Window controls ARIA + keyboard accessibility
             for test_id in ["window-minimize", "window-maximize", "window-close"]:
@@ -180,7 +180,7 @@ def run_stage1_checks() -> None:
             dark_bg = page.evaluate(
                 "getComputedStyle(document.documentElement).getPropertyValue('--bg-app').trim().toLowerCase()"
             )
-            assert dark_bg == "#0e0f12", f"Dark theme --bg-app mismatch: {dark_bg}"
+            assert dark_bg == "#141415", f"Dark theme --bg-app mismatch: {dark_bg}"
             page.get_by_test_id("preview-theme-light").click()
             assert page.evaluate("document.documentElement.dataset.theme") == "light"
             assert "arcpress-icon-light.svg" in (logo_img.get_attribute("src") or "")
@@ -194,7 +194,7 @@ def run_stage1_checks() -> None:
             compact_h = page.evaluate(
                 "getComputedStyle(document.documentElement).getPropertyValue('--titlebar-height').trim()"
             )
-            assert compact_h == "42px", f"Compact titlebar height mismatch: {compact_h}"
+            assert compact_h == "34px", f"Compact titlebar height mismatch: {compact_h}"
 
             page.get_by_test_id("preview-reduced-motion").click()
             assert page.evaluate("document.documentElement.dataset.reducedMotion") == "true"

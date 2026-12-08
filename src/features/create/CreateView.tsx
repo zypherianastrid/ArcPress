@@ -566,16 +566,15 @@ export function CreateView({
         />
       ) : null}
 
-      <Stack direction="row" gap="16px" align="stretch" flex={1} style={{ minHeight: 0 }}>
-        {/* Left panel: DropZone & file queue (matches Main.dc.html) */}
+      <Box className="ap-create-split">
+        {/* Left panel: DropZone & file queue (7 cols matching AarchivePeak-Redesign) */}
         <Box
           className="ap-card"
           style={{
-            flex: 1,
             padding: '20px',
             display: 'flex',
             flexDirection: 'column',
-            gap: '14px',
+            gap: '16px',
             minWidth: 0,
             minHeight: 0,
             overflow: 'hidden',
@@ -600,15 +599,27 @@ export function CreateView({
             }
           />
 
-          <Stack direction="row" align="center" justify="space-between">
-            <Text variant="caption" tone={validationError ? 'danger' : 'muted'} className="ap-num">
-              {validationError ?? `${sources.length} item · ${formatBytes(totalInputBytes, locale)}`}
-            </Text>
+          <Stack direction="row" align="center" justify="space-between" gap="12px">
+            <Stack direction="row" align="center" gap="12px">
+              <Text variant="mono" tone={validationError ? 'danger' : 'muted'}>
+                {validationError ?? `${sources.length} item · ${formatBytes(totalInputBytes, locale)}`}
+              </Text>
+              {sources.length > 0 ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="trash"
+                  onClick={() => setSources([])}
+                  data-testid="create-clear-btn"
+                >
+                  {locale === 'en' ? 'Clear all' : 'Hapus semua'}
+                </Button>
+              ) : null}
+            </Stack>
             <Button
               size="sm"
-              variant="ghost"
-              icon="folder"
-              style={{ color: 'var(--accent)' }}
+              variant="secondary"
+              icon="folder-plus"
               onClick={() => void handlePickFolder()}
             >
               {t.create.pickFolder}
@@ -669,29 +680,33 @@ export function CreateView({
           </ScrollArea>
         </Box>
 
-        {/* Right panel: Settings card (332px so 5 format chips align cleanly) */}
+        {/* Right panel: Settings card (5 cols matching AarchivePeak-Redesign) */}
         <Box
           className="ap-card"
           style={{
-            width: '332px',
-            padding: '20px',
+            padding: '16px 18px',
             display: 'flex',
             flexDirection: 'column',
             minHeight: 0,
             overflow: 'hidden',
-            flex: 'none',
           }}
         >
-          <ScrollArea style={{ flex: 1, marginRight: '-12px', paddingRight: '24px' }}>
-            <Stack gap="14px" style={{ paddingBottom: '6px' }}>
-              <Text weight="semibold" style={{ fontSize: '15px' }}>
-                {t.create.settingsTitle}
-              </Text>
+          <ScrollArea style={{ flex: 1, marginRight: '-12px', paddingRight: '20px' }}>
+            <Stack gap="12px" style={{ paddingBottom: '4px' }}>
+              <Stack direction="row" align="center" gap="8px">
+                <Icon name="settings" size={16} style={{ color: 'var(--accent)' }} />
+                <Text variant="title">
+                  {t.create.settingsTitle}
+                </Text>
+              </Stack>
 
               <Stack gap="6px">
-                <Text variant="caption" tone="muted">
-                  {t.create.formatLabel}
-                </Text>
+                <Stack direction="row" align="center" gap="6px">
+                  <Icon name="archive" size={14} style={{ color: 'var(--text-muted)' }} />
+                  <Text variant="caption" tone="muted">
+                    {t.create.formatLabel}
+                  </Text>
+                </Stack>
                 <SegmentedControl
                   value={primaryFormatValue}
                   onChange={(v) => handleFormatChange(v)}
@@ -709,7 +724,9 @@ export function CreateView({
 
               <Slider
                 label={t.create.levelLabel}
+                labelIcon="speed"
                 valueLabel={levelLabel}
+                ticks={locale === 'en' ? ['Fast', 'Balanced', 'Max'] : ['Cepat', 'Seimbang', 'Maksimal']}
                 value={level}
                 min={0}
                 max={9}
@@ -723,6 +740,7 @@ export function CreateView({
 
               <PasswordField
                 label={t.create.passwordLabel}
+                labelIcon="lock"
                 value={password}
                 onChange={setPassword}
                 disabled={!supportsEncryption}
@@ -733,6 +751,7 @@ export function CreateView({
                 checked={isSevenZ ? encryptNames : false}
                 disabled={!isSevenZ}
                 onChange={setEncryptNames}
+                icon="lock"
                 label={t.create.encryptNamesLabel}
                 data-testid="create-encrypt-names"
               />
@@ -741,6 +760,7 @@ export function CreateView({
                 checked={isSevenZ ? solidArchive : false}
                 disabled={!isSevenZ}
                 onChange={setSolidArchive}
+                icon="layers"
                 label={t.create.solidLabel}
                 data-testid="create-solid"
               />
@@ -748,6 +768,7 @@ export function CreateView({
               <Switch
                 checked={deleteOriginals}
                 onChange={setDeleteOriginals}
+                icon="trash"
                 label={t.create.deleteOriginalsLabel}
                 data-testid="create-delete-originals"
               />
@@ -781,15 +802,23 @@ export function CreateView({
                   }
                 }}
               >
-                <Text variant="caption" weight="medium" style={{ color: 'inherit' }}>
-                  {t.create.advancedToggle}
-                </Text>
-                <Icon
-                  name="chevron-down"
-                  size={15}
-                  className="ap-advanced-chevron"
-                  data-open={advancedOpen ? 'true' : 'false'}
-                />
+                <Stack direction="row" align="center" gap="8px">
+                  <Icon name="settings" size={15} style={{ color: 'var(--text-muted)' }} />
+                  <Text variant="caption" weight="medium" style={{ color: 'inherit' }}>
+                    {t.create.advancedToggle}
+                  </Text>
+                </Stack>
+                <Stack direction="row" align="center" gap="8px">
+                  <Text variant="mono" tone="muted">
+                    {locale === 'en' ? 'Threads, filters' : 'Thread, pengecualian'}
+                  </Text>
+                  <Icon
+                    name="chevron-down"
+                    size={15}
+                    className="ap-advanced-chevron"
+                    data-open={advancedOpen ? 'true' : 'false'}
+                  />
+                </Stack>
               </Box>
 
               {advancedOpen ? (
@@ -901,7 +930,7 @@ export function CreateView({
             </Stack>
           </ScrollArea>
         </Box>
-      </Stack>
+      </Box>
 
       {/* Bottom Action Bar (matches Main.dc.html .ft) */}
       <Box className="ap-footer-card">
@@ -999,14 +1028,14 @@ export function CreateView({
               />
             </Box>
             <Stack style={{ textAlign: 'right', flex: 'none' }}>
-              <Text weight="semibold" className="ap-num">
+              <Text variant="mono" weight="medium">
                 {estimating
                   ? t.create.estimating
                   : sources.length > 0
                     ? `≈ ${formatBytes(estimatedBytes, locale)}`
                     : '—'}
               </Text>
-              <Text variant="caption" tone="muted" className="ap-num">
+              <Text variant="mono" tone={sources.length > 0 ? 'success' : 'muted'}>
                 {sources.length > 0
                   ? `${t.create.fromTotal} ${formatBytes(totalInputBytes, locale)} · ${t.create.savings} ${savingsPct}%`
                   : t.create.noFilesError}
@@ -1015,6 +1044,8 @@ export function CreateView({
             <Button
               size="lg"
               variant="primary"
+              icon="compress"
+              shortcut="Ctrl+Enter"
               onClick={handleStartClick}
               data-testid="create-start-btn"
             >

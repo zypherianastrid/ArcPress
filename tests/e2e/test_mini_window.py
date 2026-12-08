@@ -83,22 +83,19 @@ def run_mini_window_checks() -> None:
             # 2. Extract ALL entries to default <same_dir>/<archive_name>
             q = urllib.parse.urlencode({"mini": "1", "archive": "D:\\Downloads\\ProjectBundle.zip"})
             page.goto(f"{BASE_URL}/?{q}", wait_until="networkidle")
-            tb_pad = page.evaluate(
+            tb_metrics = page.evaluate(
                 """() => {
                     const tb = document.querySelector('[data-testid="custom-titlebar"]');
                     const sb = document.querySelector('[data-testid="app-statusbar"]');
-                    const tcs = getComputedStyle(tb);
-                    const scs = getComputedStyle(sb);
                     return {
-                        tbTop: parseFloat(tcs.paddingTop),
-                        tbBot: parseFloat(tcs.paddingBottom),
-                        sbTop: parseFloat(scs.paddingTop),
-                        sbBot: parseFloat(scs.paddingBottom),
+                        tbH: tb.getBoundingClientRect().height,
+                        sbH: sb.getBoundingClientRect().height,
                     };
                 }"""
             )
-            assert tb_pad["tbTop"] >= 6 and tb_pad["tbBot"] >= 6, f"Expected titlebar vertical padding: {tb_pad}"
-            assert tb_pad["sbTop"] >= 6 and tb_pad["sbBot"] >= 6, f"Expected statusbar vertical padding: {tb_pad}"
+            assert tb_metrics["tbH"] >= 34 and tb_metrics["tbH"] <= 48, f"Expected compact titlebar height: {tb_metrics}"
+            sb_h = tb_metrics["sbH"]
+            assert sb_h >= 26 and sb_h <= 36, f"Expected compact statusbar height: {tb_metrics}"
             page.get_by_test_id("mini-table").wait_for(state="visible", timeout=2000)
             page.get_by_test_id("mini-extract-all-btn").click()
             done_banner = page.get_by_test_id("mini-done-banner")

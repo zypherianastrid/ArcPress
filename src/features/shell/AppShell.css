@@ -7,11 +7,16 @@
     overflow: hidden;
     background-color: var(--bg-app);
     color: var(--text-primary);
-    border: 1px solid var(--border-subtle);
+    border: none;
     border-radius: 0;
     transition: background-color var(--duration-base) var(--ease-standard),
       color var(--duration-base) var(--ease-standard),
       border-color var(--duration-base) var(--ease-standard);
+  }
+
+  .ap-window[data-mini='true'] {
+    border-radius: var(--radius-xl);
+    border: 1px solid var(--border-subtle);
   }
 
   .ap-window[data-maximized='true'] {
@@ -27,14 +32,17 @@
 
   .ap-sidebar {
     width: var(--sidebar-width);
-    padding: 16px 12px;
+    padding: 12px;
     display: flex;
     flex-direction: column;
     gap: 4px;
-    border-right: none;
+    background-color: var(--bg-dim);
+    border-right: 1px solid var(--border-subtle);
     flex: none;
     position: relative;
-    transition: width var(--duration-base) var(--ease-standard);
+    transition: width var(--duration-base) var(--ease-standard),
+      background-color var(--duration-base) var(--ease-standard),
+      border-color var(--duration-base) var(--ease-standard);
   }
 
   .ap-sidebar-nav-list {
@@ -51,11 +59,14 @@
     right: 0;
     top: 0;
     height: var(--nav-item-height);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-sm);
     background-color: var(--accent-nav-bg);
+    border: 1px solid var(--border-subtle);
+    box-shadow: var(--inset-specular);
     pointer-events: none;
     transition: transform var(--duration-base) var(--ease-out),
-      background-color var(--duration-base) var(--ease-standard);
+      background-color var(--duration-base) var(--ease-standard),
+      border-color var(--duration-base) var(--ease-standard);
   }
 
   .ap-nav-item {
@@ -64,23 +75,24 @@
     height: var(--nav-item-height);
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     padding: 0 12px;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-sm);
     color: var(--text-nav);
+    font-weight: var(--font-medium);
     cursor: pointer;
     transition: color var(--duration-fast) var(--ease-standard),
-      transform var(--duration-fast) var(--ease-out);
+      background-color var(--duration-fast) var(--ease-standard);
   }
 
   .ap-nav-item:hover:not([data-active='true']) {
     color: var(--text-primary);
-    transform: translateX(2px);
+    background-color: var(--bg-sunken);
   }
 
   .ap-nav-item[data-active='true'] {
-    color: var(--accent-nav-fg);
-    font-weight: var(--font-semibold);
+    color: var(--text-primary);
+    font-weight: var(--font-medium);
   }
 
   .ap-nav-item:active {
@@ -89,7 +101,7 @@
 
   .ap-workspace {
     flex: 1;
-    padding: var(--workspace-pad-y) var(--workspace-pad-x) 20px 12px;
+    padding: var(--workspace-pad-y) var(--workspace-pad-x);
     display: flex;
     flex-direction: column;
     gap: var(--workspace-gap);
@@ -99,7 +111,7 @@
   }
 
   .ap-window[data-mini='true'] .ap-workspace {
-    padding: 14px 20px 16px;
+    padding: 20px 24px;
   }
 
   .ap-view-panel {
@@ -114,7 +126,7 @@
   .ap-card {
     background-color: var(--bg-surface);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-xl);
+    border-radius: var(--radius-lg);
     padding: 20px;
     transition: background-color var(--duration-base) var(--ease-standard),
       border-color var(--duration-base) var(--ease-standard);
@@ -123,9 +135,9 @@
   .ap-footer-card {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 12px;
-    border-radius: var(--radius-xl);
+    gap: 16px;
+    padding: 12px 16px;
+    border-radius: var(--radius-lg);
     background-color: var(--bg-surface);
     border: 1px solid var(--border-subtle);
     flex: none;
@@ -134,18 +146,17 @@
   .ap-chip {
     height: 30px;
     padding: 0 12px;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-xs);
     background-color: var(--bg-elevated);
-    border: 1px solid var(--border-control);
-    color: var(--text-muted);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
     display: inline-flex;
     align-items: center;
     gap: 6px;
     cursor: pointer;
     transition: background-color var(--duration-fast) var(--ease-standard),
       border-color var(--duration-fast) var(--ease-standard),
-      color var(--duration-fast) var(--ease-standard),
-      transform var(--duration-fast) var(--ease-out);
+      color var(--duration-fast) var(--ease-standard);
   }
 
   .ap-chip:hover {
@@ -156,51 +167,62 @@
   .ap-chip[data-active='true'] {
     background-color: var(--accent-subtle);
     border-color: var(--accent);
-    color: var(--accent);
-  }
-
-  .ap-chip:active {
-    transform: scale(var(--press-scale));
+    color: var(--accent-nav-fg);
   }
 
   .ap-statusbar {
     min-height: var(--statusbar-height);
-    height: auto;
+    height: var(--statusbar-height);
     flex: none;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 6px 20px;
+    padding: 0 16px;
+    background-color: var(--bg-dim);
     border-top: 1px solid var(--border-subtle);
     color: var(--text-muted);
-    font-size: var(--text-sm);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
-    transition: height var(--duration-base) var(--ease-standard);
+    user-select: none;
+    transition: height var(--duration-base) var(--ease-standard),
+      background-color var(--duration-base) var(--ease-standard);
   }
 
   .ap-setting-row {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(136px, 220px) minmax(0, 1fr);
     align-items: center;
-    gap: 8px 20px;
-    min-height: 40px;
-    flex-wrap: wrap;
+    gap: 12px 16px;
+    min-height: 36px;
   }
 
   .ap-setting-label {
-    width: 132px;
-    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-secondary);
   }
 
   .ap-settings-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
+    gap: 16px;
+    align-items: start;
+  }
+
+  .ap-create-split {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(300px, 5fr);
+    gap: 20px;
+    flex: 1;
+    min-height: 0;
   }
 
   .ap-toolbar-divider {
     width: 1px;
     height: 20px;
-    background-color: var(--border-default);
+    background-color: var(--border-subtle);
     flex: none;
   }
 
@@ -208,20 +230,20 @@
     font-variant-numeric: tabular-nums;
   }
 
-  @media (max-width: 860px) {
+  @media (max-width: 900px) {
+    .ap-create-split {
+      grid-template-columns: minmax(0, 1fr);
+      overflow-y: auto;
+    }
+
     .ap-workspace {
-      padding: var(--workspace-pad-y) 16px 14px 8px;
+      padding: 16px;
     }
 
     .ap-setting-row {
-      flex-direction: column;
-      align-items: flex-start;
+      grid-template-columns: minmax(0, 1fr);
       gap: 6px;
       padding: 4px 0;
-    }
-
-    .ap-setting-label {
-      width: auto;
     }
 
     .ap-settings-grid {

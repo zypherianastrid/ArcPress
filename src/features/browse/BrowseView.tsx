@@ -948,17 +948,24 @@ export function BrowseView({
             <Stack direction="row" align="center" gap="8px" wrap="wrap" flex="none">
               <Button
                 size="sm"
+                icon="plus"
                 onClick={() => void handleAddFiles()}
                 disabled={!isEditable}
                 data-testid="browse-add-btn"
               >
                 {t.browse.addBtn}
               </Button>
-              <Button size="sm" onClick={() => void handleTestIntegrity()} data-testid="browse-test-btn">
+              <Button
+                size="sm"
+                icon="shield"
+                onClick={() => void handleTestIntegrity()}
+                data-testid="browse-test-btn"
+              >
                 {t.browse.testBtn}
               </Button>
               <Button
                 size="sm"
+                icon="extract"
                 disabled={!selectedPath && selectedPaths.size === 0}
                 onClick={() => void handleExtractSelected()}
                 data-testid="browse-extract-selected-btn"
@@ -966,15 +973,8 @@ export function BrowseView({
                 {t.browse.extractSelectedBtn}
               </Button>
               <Button
-                variant="primary"
-                onClick={() => void handleExtractAllDefault()}
-                data-testid="browse-extract-all-btn"
-              >
-                {locale === 'en' ? 'Extract All' : 'Ekstrak Semua'}
-              </Button>
-              <Box className="ap-toolbar-divider" aria-hidden="true" />
-              <Button
                 size="sm"
+                icon="columns"
                 variant={dualPane ? 'secondary' : 'ghost'}
                 active={dualPane}
                 onClick={() => setDualPane((v) => !v)}
@@ -985,12 +985,22 @@ export function BrowseView({
               </Button>
               <Button
                 size="sm"
+                icon="info"
                 variant="ghost"
                 onClick={openInfoModal}
                 shortcut="Alt+Enter"
                 data-testid="browse-info-btn"
               >
                 Info
+              </Button>
+              <Box className="ap-toolbar-divider" aria-hidden="true" />
+              <Button
+                variant="primary"
+                icon="archive"
+                onClick={() => void handleExtractAllDefault()}
+                data-testid="browse-extract-all-btn"
+              >
+                {locale === 'en' ? 'Extract All' : 'Ekstrak Semua'}
               </Button>
               <IconButton
                 icon="more"
@@ -1025,21 +1035,21 @@ export function BrowseView({
               onChange={setViewMode}
               data-testid="browse-view-mode"
               options={[
-                { value: 'table', label: t.browse.viewTable },
-                { value: 'tree', label: t.browse.viewTree },
+                { value: 'table', label: t.browse.viewTable, icon: 'table' },
+                { value: 'tree', label: t.browse.viewTree, icon: 'tree' },
               ]}
             />
             <Button
               size="sm"
               variant="ghost"
-              icon="folder"
+              icon="swap"
               onClick={() => {
                 setArchivePath('');
                 setEntries([]);
                 setSelectedPath(null);
               }}
             >
-              Ganti arsip
+              {locale === 'en' ? 'Switch archive' : 'Ganti arsip'}
             </Button>
           </Stack>
 
@@ -1065,19 +1075,27 @@ export function BrowseView({
                         padding: '12px',
                       }}
                     >
-                      <Stack direction="row" align="center" justify="space-between" gap="8px">
-                        <Text variant="caption" tone="muted" truncate style={{ flex: 1 }}>
+                      <Stack
+                        direction="row"
+                        align="center"
+                        justify="space-between"
+                        gap="8px"
+                        style={{
+                          paddingBottom: '8px',
+                          borderBottom: '1px solid var(--border-subtle)',
+                        }}
+                      >
+                        <Text variant="mono" tone="muted" truncate style={{ flex: 1 }}>
                           OS: {localListing?.currentDir ?? '…'}
                         </Text>
                         <Stack direction="row" gap="6px">
                           {localListing?.parentDir ? (
-                            <Button
+                            <IconButton
                               size="sm"
-                              variant="ghost"
+                              icon="arrow-up"
+                              label={locale === 'en' ? 'Parent folder' : 'Folder induk'}
                               onClick={() => void loadLocalDir(localListing.parentDir!)}
-                            >
-                              ↑
-                            </Button>
+                            />
                           ) : null}
                           <Button
                             size="sm"
@@ -1086,7 +1104,7 @@ export function BrowseView({
                             onClick={() => void handleDualAddToArchive()}
                             data-testid="browse-dual-add-btn"
                           >
-                            {locale === 'en' ? '→ Add' : '→ Arsip'}
+                            {locale === 'en' ? '→ Archive' : '→ Arsip'}
                           </Button>
                         </Stack>
                       </Stack>
@@ -1132,7 +1150,33 @@ export function BrowseView({
                       />
                     </Box>
                   ) : null}
-                  <Box style={{ flex: 1.2, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+                  <Box style={{ flex: 1.2, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0, gap: '8px' }}>
+                    {dualPane ? (
+                      <Box
+                        className="ap-card"
+                        style={{
+                          padding: '8px 12px',
+                          backgroundColor: 'var(--bg-dim)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '8px',
+                        }}
+                      >
+                        <Text variant="mono" tone="muted" truncate>
+                          {locale === 'en' ? 'Archive' : 'Arsip'}: {splitPathDirAndName(archivePath).name}
+                          {currentFolder ? ` / ${currentFolder}` : ' /'}
+                        </Text>
+                        <Text variant="mono" tone="accent" style={{ flexShrink: 0 }}>
+                          {selectedPaths.size > 0
+                            ? selectedPaths.size
+                            : selectedPath
+                              ? 1
+                              : 0}{' '}
+                          {locale === 'en' ? 'selected' : 'terpilih'}
+                        </Text>
+                      </Box>
+                    ) : null}
                     {loadingList ? (
                       <Box className="ap-card" style={{ padding: '16px', flex: 1 }}>
                         <Stack gap="12px">
@@ -1247,7 +1291,7 @@ export function BrowseView({
                       </Stack>
                       <Stack direction="row" justify="space-between">
                         <Text tone="muted">{t.browse.metaCrc}</Text>
-                        <Text variant="mono">
+                        <Text variant="mono" tone="accent">
                           {selectedEntry.crc32 !== null
                             ? selectedEntry.crc32.toString(16).toUpperCase().padStart(8, '0')
                             : '—'}

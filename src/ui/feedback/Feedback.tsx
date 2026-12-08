@@ -9,6 +9,7 @@ import './Feedback.css';
 export interface ProgressBarProps {
   value: number;
   max?: number;
+  tone?: 'accent' | 'warning' | 'success';
   indeterminate?: boolean;
   label?: string;
   'data-testid'?: string;
@@ -17,6 +18,7 @@ export interface ProgressBarProps {
 export function ProgressBar({
   value,
   max = 100,
+  tone = 'accent',
   indeterminate = false,
   label = 'Progres',
   'data-testid': testId,
@@ -38,6 +40,7 @@ export function ProgressBar({
       ) : (
         <Box
           className="ap-progress-fill"
+          data-tone={tone}
           style={{ transform: `scaleX(${ratio})` }}
           aria-hidden="true"
         />

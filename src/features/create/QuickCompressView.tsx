@@ -18,6 +18,7 @@ import {
   type ArchiveFormatKind,
 } from '@/ipc/archive';
 import { revealInExplorer } from '@/ipc/system';
+import { closeAppWindow } from '@/ipc/window';
 import { localizeError } from '@/i18n/errors';
 import { useT } from '@/i18n/strings';
 import { useAppStore } from '@/stores/useAppStore';
@@ -262,6 +263,13 @@ export function QuickCompressView({
   const singleJob = singleRow?.jobId ? jobsMap[singleRow.jobId] : undefined;
   const singleRunning =
     singleJob?.status === 'running' || singleJob?.status === 'queued' || singleJob?.status === 'paused';
+  const batchPercent = Math.round(
+    rows.reduce(
+      (sum, r) =>
+        sum + (r.donePath ? 100 : r.jobId ? (jobsMap[r.jobId]?.percent ?? 0) : 0),
+      0
+    ) / Math.max(1, rows.length)
+  );
 
   return (
     <Stack gap="14px" flex={1} style={{ minHeight: 0 }} data-testid="quick-compress-window">
@@ -289,7 +297,7 @@ export function QuickCompressView({
             </Text>
           </Stack>
         </Stack>
-        <Button size="sm" variant="ghost" onClick={onExpandToFull}>
+        <Button size="sm" variant="ghost" icon="expand" onClick={onExpandToFull}>
           {locale === 'en' ? 'Full Window' : 'Tampilan Penuh'}
         </Button>
       </Stack>
@@ -357,6 +365,19 @@ export function QuickCompressView({
               <Stack direction="row" justify="end" gap="8px">
                 <Button
                   size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    if (isTauriRuntime()) {
+                      void closeAppWindow();
+                    } else {
+                      onExpandToFull();
+                    }
+                  }}
+                >
+                  {locale === 'en' ? 'Close' : 'Tutup'}
+                </Button>
+                <Button
+                  size="sm"
                   variant="primary"
                   icon="folder"
                   onClick={() => void revealInExplorer(singleRow.donePath!)}
@@ -370,6 +391,22 @@ export function QuickCompressView({
         </Box>
       ) : (
         <>
+          <Box className="ap-card" style={{ padding: '12px 14px' }}>
+            <Stack gap="6px">
+              <Stack direction="row" justify="space-between" align="center">
+                <Text variant="caption" tone="muted">
+                  {locale === 'en' ? 'Overall batch progress' : 'Total progres batch'}
+                </Text>
+                <Text variant="mono" tone={doneCount === rows.length ? 'success' : 'accent'} weight="semibold">
+                  {batchPercent}%
+                </Text>
+              </Stack>
+              <ProgressBar
+                value={batchPercent}
+                tone={doneCount === rows.length ? 'success' : 'accent'}
+              />
+            </Stack>
+          </Box>
           <ScrollArea style={{ flex: 1 }}>
             <Stack gap="8px" style={{ paddingRight: '6px' }}>
               {rows.map((row, idx) => {

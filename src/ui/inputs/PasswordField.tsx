@@ -2,12 +2,14 @@ import { useId, useState } from 'react';
 import { Box } from '@/ui/primitives/Box';
 import { Stack } from '@/ui/primitives/Stack';
 import { Text } from '@/ui/primitives/Text';
+import { Icon, type IconName } from '@/ui/primitives/Icon';
 import { IconButton } from './Button';
 import { EditableSurface } from './TextField';
 import './Inputs.css';
 
 export interface PasswordFieldProps {
   label?: string;
+  labelIcon?: IconName;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
@@ -38,6 +40,7 @@ const strengthColors: Record<number, string> = {
 
 export function PasswordField({
   label,
+  labelIcon,
   value,
   onChange,
   placeholder = '••••••••••',
@@ -56,9 +59,12 @@ export function PasswordField({
   return (
     <Box className="ap-field-wrapper">
       {label ? (
-        <Text id={labelId} variant="caption" tone="muted">
-          {label}
-        </Text>
+        <Stack direction="row" align="center" gap="6px">
+          {labelIcon ? <Icon name={labelIcon} size={15} style={{ color: 'var(--text-muted)' }} /> : null}
+          <Text id={labelId} variant="caption" tone="muted">
+            {label}
+          </Text>
+        </Stack>
       ) : null}
       <Box
         className="ap-field-box"
@@ -71,6 +77,7 @@ export function PasswordField({
           placeholder={placeholder}
           disabled={disabled}
           masked={!visible}
+          style={{ fontFamily: 'var(--font-mono)' }}
           ariaLabel={label ? undefined : placeholder}
           ariaLabelledBy={label ? labelId : undefined}
           ariaDescribedBy={error ? errorId : undefined}

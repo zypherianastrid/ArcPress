@@ -94,7 +94,7 @@ def build_ui_fallback_init_script() -> str:
         if (k === 'save_file') return Promise.resolve(['C:\\\\QA\\\\history.csv']);
         return Promise.resolve(['C:\\\\QA\\\\sample.zip']);
       }
-      if (cmd === 'get_app_meta') return Promise.resolve({ version: '1.5.0', platform: 'windows', arch: 'x86_64', threads: 8 });
+      if (cmd === 'get_app_meta') return Promise.resolve({ version: '1.6.0', platform: 'windows', arch: 'x86_64', threads: 8 });
       if (cmd === 'take_startup_action' || cmd === 'show_main_window') return Promise.resolve(null);
       if (cmd === 'get_windows_accent_color') return Promise.resolve('#2A6F97');
       if (cmd === 'get_os_integration_status') {
@@ -271,6 +271,8 @@ def exercise_all_ui_screens(page, shots: ScreenshotHelper, results: Dict[str, An
     # SettingsView (Light, Dark + English)
     page.get_by_test_id("sidebar-nav-settings").click()
     page.get_by_test_id("settings-view").wait_for(state="visible", timeout=3000)
+    page.get_by_test_id("preview-theme").get_by_text("Light", exact=True).click()
+    page.wait_for_timeout(250)
     results["dom_scans"].append(scan_dom(page, "settings_light_id"))
     shots.capture(page, "13_settings_light_id", save_baseline=True)
 
@@ -280,7 +282,6 @@ def exercise_all_ui_screens(page, shots: ScreenshotHelper, results: Dict[str, An
     results["dom_scans"].append(scan_dom(page, "settings_dark_en"))
     shots.capture(page, "14_settings_dark_en", save_baseline=True)
 
-    page.get_by_test_id("preview-theme").get_by_text("Light", exact=True).click()
     page.get_by_test_id("preview-locale").get_by_text("Indonesia", exact=True).click()
     page.wait_for_timeout(380)
 

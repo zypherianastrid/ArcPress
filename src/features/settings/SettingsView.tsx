@@ -7,6 +7,7 @@ import {
   ConfirmDialog,
   Divider,
   Grid,
+  Icon,
   NumberField,
   PathField,
   ScrollArea,
@@ -46,24 +47,24 @@ import {
   type ThemeMode,
 } from '@/stores/useAppStore';
 
-const THEMES: Array<{ id: ThemeMode; labelId: string; labelEn: string }> = [
-  { id: 'dark', labelId: 'Dark', labelEn: 'Dark' },
-  { id: 'light', labelId: 'Light', labelEn: 'Light' },
-  { id: 'system', labelId: 'Sistem', labelEn: 'System' },
+const THEMES: Array<{ id: ThemeMode; labelId: string; labelEn: string; icon: 'moon' | 'sun' | 'desktop' }> = [
+  { id: 'dark', labelId: 'Dark', labelEn: 'Dark', icon: 'moon' },
+  { id: 'light', labelId: 'Light', labelEn: 'Light', icon: 'sun' },
+  { id: 'system', labelId: 'Sistem', labelEn: 'System', icon: 'desktop' },
 ];
 
-const ACCENTS: Array<{ id: AccentPreset; labelId: string; labelEn: string }> = [
+const ACCENTS: Array<{ id: AccentPreset; labelId: string; labelEn: string; dotColor?: string }> = [
   { id: 'windows', labelId: 'Otomatis', labelEn: 'Auto' },
-  { id: 'blue', labelId: 'Blue', labelEn: 'Blue' },
-  { id: 'emerald', labelId: 'Emerald', labelEn: 'Emerald' },
-  { id: 'violet', labelId: 'Violet', labelEn: 'Violet' },
-  { id: 'amber', labelId: 'Amber', labelEn: 'Amber' },
-  { id: 'rose', labelId: 'Rose', labelEn: 'Rose' },
+  { id: 'blue', labelId: 'Blue', labelEn: 'Blue', dotColor: '#38BDF8' },
+  { id: 'emerald', labelId: 'Emerald', labelEn: 'Emerald', dotColor: '#4CC38A' },
+  { id: 'violet', labelId: 'Violet', labelEn: 'Violet', dotColor: '#A78BFA' },
+  { id: 'amber', labelId: 'Amber', labelEn: 'Amber', dotColor: '#E5A84B' },
+  { id: 'rose', labelId: 'Rose', labelEn: 'Rose', dotColor: '#F87171' },
 ];
 
-const DENSITIES: Array<{ id: DensityMode; labelId: string; labelEn: string }> = [
-  { id: 'comfortable', labelId: 'Nyaman', labelEn: 'Comfortable' },
-  { id: 'compact', labelId: 'Padat', labelEn: 'Compact' },
+const DENSITIES: Array<{ id: DensityMode; labelId: string; labelEn: string; icon: 'layers' | 'compress' }> = [
+  { id: 'comfortable', labelId: 'Nyaman', labelEn: 'Comfortable', icon: 'layers' },
+  { id: 'compact', labelId: 'Padat', labelEn: 'Compact', icon: 'compress' },
 ];
 
 const LOCALES: Array<{ id: Locale; label: string }> = [
@@ -251,7 +252,13 @@ export function SettingsView() {
           </Stack>
           <Text tone="muted">{t.settings.subtitle}</Text>
         </Stack>
-        <Stack direction="row" gap="8px">
+        <Stack direction="row" align="center" gap="12px">
+          <Stack direction="row" align="center" gap="6px" style={{ color: 'var(--status-success-fg)' }}>
+            <Icon name="cloud-check" size={16} />
+            <Text variant="caption" weight="medium" style={{ color: 'inherit' }}>
+              {locale === 'en' ? 'Auto-saved' : 'Tersimpan otomatis'}
+            </Text>
+          </Stack>
           <Button
             variant="danger"
             size="sm"
@@ -269,14 +276,20 @@ export function SettingsView() {
           {/* 1. Appearance & Accessibility (matches Pengaturan.dc.html) */}
           <Box className="ap-card" style={{ padding: '20px' }}>
             <Stack gap="10px">
-              <Text weight="semibold" style={{ fontSize: '15px', marginBottom: '4px' }}>
-                {t.settings.appearanceTitle}
-              </Text>
+              <Stack direction="row" align="center" gap="8px" style={{ marginBottom: '4px' }}>
+                <Icon name="palette" size={16} style={{ color: 'var(--accent)' }} />
+                <Text variant="title">
+                  {t.settings.appearanceTitle}
+                </Text>
+              </Stack>
 
               <Box className="ap-setting-row">
-                <Text variant="caption" weight="medium" tone="muted" className="ap-setting-label">
-                  {t.shell.themeLabel}
-                </Text>
+                <Stack direction="row" align="center" gap="8px" className="ap-setting-label">
+                  <Icon name="contrast" size={15} style={{ color: 'var(--text-muted)' }} />
+                  <Text variant="caption" weight="medium" tone="muted">
+                    {t.shell.themeLabel}
+                  </Text>
+                </Stack>
                 <SegmentedControl
                   value={theme}
                   onChange={setTheme}
@@ -284,14 +297,18 @@ export function SettingsView() {
                   options={THEMES.map((item) => ({
                     value: item.id,
                     label: locale === 'en' ? item.labelEn : item.labelId,
+                    icon: item.icon,
                   }))}
                 />
               </Box>
 
               <Box className="ap-setting-row">
-                <Text variant="caption" weight="medium" tone="muted" className="ap-setting-label">
-                  {t.settings.accentLabel}
-                </Text>
+                <Stack direction="row" align="center" gap="8px" className="ap-setting-label">
+                  <Icon name="palette" size={15} style={{ color: 'var(--text-muted)' }} />
+                  <Text variant="caption" weight="medium" tone="muted">
+                    {t.settings.accentLabel}
+                  </Text>
+                </Stack>
                 <SegmentedControl
                   value={accent}
                   onChange={setAccent}
@@ -299,14 +316,18 @@ export function SettingsView() {
                   options={ACCENTS.map((item) => ({
                     value: item.id,
                     label: locale === 'en' ? item.labelEn : item.labelId,
+                    dotColor: item.dotColor,
                   }))}
                 />
               </Box>
 
               <Box className="ap-setting-row">
-                <Text variant="caption" weight="medium" tone="muted" className="ap-setting-label">
-                  {t.shell.densityLabel}
-                </Text>
+                <Stack direction="row" align="center" gap="8px" className="ap-setting-label">
+                  <Icon name="layers" size={15} style={{ color: 'var(--text-muted)' }} />
+                  <Text variant="caption" weight="medium" tone="muted">
+                    {t.shell.densityLabel}
+                  </Text>
+                </Stack>
                 <SegmentedControl
                   value={density}
                   onChange={setDensity}
@@ -314,32 +335,40 @@ export function SettingsView() {
                   options={DENSITIES.map((item) => ({
                     value: item.id,
                     label: locale === 'en' ? item.labelEn : item.labelId,
+                    icon: item.icon,
                   }))}
                 />
               </Box>
 
               <Box className="ap-setting-row">
-                <Text variant="caption" weight="medium" tone="muted" className="ap-setting-label">
-                  {t.shell.motionLabel}
-                </Text>
+                <Stack direction="row" align="center" gap="8px" className="ap-setting-label">
+                  <Icon name="speed" size={15} style={{ color: 'var(--text-muted)' }} />
+                  <Text variant="caption" weight="medium" tone="muted">
+                    {t.shell.motionLabel}
+                  </Text>
+                </Stack>
                 <SegmentedControl<'standard' | 'reduced'>
                   value={reducedMotion ? 'reduced' : 'standard'}
                   onChange={(v) => setReducedMotion(v === 'reduced')}
                   options={[
-                    { value: 'standard', label: 'Standard', testId: 'preview-motion-standard' },
+                    { value: 'standard', label: 'Standard', testId: 'preview-motion-standard', icon: 'bolt' },
                     {
                       value: 'reduced',
                       label: locale === 'en' ? 'Reduced' : 'Dikurangi',
                       testId: 'preview-reduced-motion',
+                      icon: 'pause',
                     },
                   ]}
                 />
               </Box>
 
               <Box className="ap-setting-row">
-                <Text variant="caption" weight="medium" tone="muted" className="ap-setting-label">
-                  {t.shell.langLabel}
-                </Text>
+                <Stack direction="row" align="center" gap="8px" className="ap-setting-label">
+                  <Icon name="language" size={15} style={{ color: 'var(--text-muted)' }} />
+                  <Text variant="caption" weight="medium" tone="muted">
+                    {t.shell.langLabel}
+                  </Text>
+                </Stack>
                 <SegmentedControl
                   value={locale}
                   onChange={setLocale}
@@ -347,6 +376,7 @@ export function SettingsView() {
                   options={LOCALES.map((item) => ({
                     value: item.id,
                     label: item.label,
+                    icon: 'language',
                   }))}
                 />
               </Box>
@@ -356,7 +386,10 @@ export function SettingsView() {
           {/* 2. Compression & Extract Defaults */}
           <Box className="ap-card" style={{ padding: '18px' }}>
             <Stack gap="14px">
-              <Text variant="title">{t.settings.defaultsTitle}</Text>
+              <Stack direction="row" align="center" gap="8px">
+                <Icon name="settings" size={16} style={{ color: 'var(--accent)' }} />
+                <Text variant="title">{t.settings.defaultsTitle}</Text>
+              </Stack>
 
               <Stack direction="row" align="end" gap="8px">
                 <Box style={{ flex: 1 }}>
@@ -393,9 +426,9 @@ export function SettingsView() {
                   onChange={setDefaultPreset}
                   data-testid="settings-default-preset"
                   options={[
-                    { value: 'fast', label: locale === 'en' ? 'Fast' : 'Cepat' },
-                    { value: 'balanced', label: locale === 'en' ? 'Balanced (Default)' : 'Seimbang (Default)' },
-                    { value: 'maximum', label: locale === 'en' ? 'Maximum' : 'Maksimal' },
+                    { value: 'fast', label: locale === 'en' ? 'Fast' : 'Cepat', badge: 'LZ4' },
+                    { value: 'balanced', label: locale === 'en' ? 'Balanced (Default)' : 'Seimbang (Default)', badge: 'ZSTD' },
+                    { value: 'maximum', label: locale === 'en' ? 'Maximum' : 'Maksimal', badge: 'LZMA2' },
                   ]}
                 />
 
@@ -429,11 +462,14 @@ export function SettingsView() {
             <Stack gap="14px">
               <Stack direction="row" align="center" justify="space-between" wrap="wrap" gap="8px">
                 <Stack gap="2px">
-                  <Text variant="title">
-                    {locale === 'en'
-                      ? 'Hardware Acceleration (Hybrid CPU + GPU)'
-                      : 'Akselerasi Hardware (Hybrid CPU + GPU)'}
-                  </Text>
+                  <Stack direction="row" align="center" gap="8px">
+                    <Icon name="memory" size={16} style={{ color: 'var(--accent)' }} />
+                    <Text variant="title">
+                      {locale === 'en'
+                        ? 'Hardware Acceleration (Hybrid CPU + GPU)'
+                        : 'Akselerasi Hardware (Hybrid CPU + GPU)'}
+                    </Text>
+                  </Stack>
                   <Text variant="caption" tone="muted">
                     {locale === 'en'
                       ? 'Combines AVX2/SIMD CPU workers with CUDA/nvCOMP and OpenCL GPU compute.'
@@ -822,7 +858,7 @@ export function SettingsView() {
                 label={locale === 'en' ? 'Release manifest JSON (optional offline package)' : 'JSON manifest rilis (opsional offline)'}
                 value={updateManifestInput}
                 onChange={setUpdateManifestInput}
-                placeholder='{"version":"1.5.0","downloadUrl":"...","publicKeyHex":"...","signatureHex":"..."}'
+                placeholder='{"version":"1.6.0","downloadUrl":"...","publicKeyHex":"...","signatureHex":"..."}'
               />
               <Stack direction="row" gap="8px">
                 <Button

@@ -2,39 +2,39 @@
   .ap-btn {
     height: 36px;
     padding: 0 16px;
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-sm);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
     background-color: var(--bg-elevated);
-    border: 1px solid transparent;
-    color: var(--text-secondary);
-    font-weight: var(--font-semibold);
+    border: 1px solid var(--border-subtle);
+    box-shadow: var(--inset-specular);
+    color: var(--text-primary);
+    font-weight: var(--font-medium);
     cursor: pointer;
     flex: none;
     transition: background-color var(--duration-fast) var(--ease-standard),
       border-color var(--duration-fast) var(--ease-standard),
       color var(--duration-fast) var(--ease-standard),
-      box-shadow var(--duration-fast) var(--ease-out),
       transform var(--duration-fast) var(--ease-out),
       opacity var(--duration-fast) var(--ease-standard);
   }
 
   .ap-btn[data-size='sm'] {
     height: 32px;
-    padding: 0 14px;
+    padding: 0 12px;
     font-size: var(--text-sm);
+    gap: 6px;
   }
 
   .ap-btn[data-size='lg'] {
-    height: 40px;
-    padding: 0 18px;
+    height: 36px;
+    padding: 0 20px;
   }
 
   .ap-btn:hover:not([aria-disabled='true']) {
     background-color: var(--bg-hover);
-    transform: translateY(-0.5px);
   }
 
   .ap-btn:active:not([aria-disabled='true']) {
@@ -42,63 +42,68 @@
   }
 
   .ap-btn[data-variant='secondary'] {
-    background-color: var(--bg-surface);
-    border-color: var(--border-control);
+    background-color: var(--bg-elevated);
+    border-color: var(--border-subtle);
+    box-shadow: var(--inset-specular);
     color: var(--text-primary);
   }
 
   .ap-btn[data-variant='secondary']:hover:not([aria-disabled='true']) {
-    background-color: var(--bg-elevated);
+    background-color: var(--bg-hover);
     border-color: var(--border-strong);
   }
 
   .ap-btn[data-active='true'] {
     background-color: var(--accent-subtle);
     border-color: var(--accent);
+    box-shadow: none;
     color: var(--accent-nav-fg);
   }
 
   .ap-btn[data-active='true']:hover:not([aria-disabled='true']) {
-    background-color: var(--accent-nav-bg);
-    border-color: var(--accent);
+    background-color: var(--accent-subtle);
+    border-color: var(--accent-hover);
   }
 
   .ap-btn[data-variant='primary'] {
     background-color: var(--accent);
-    border-color: var(--accent);
+    border-color: transparent;
+    box-shadow: none;
     color: var(--accent-contrast);
   }
 
   .ap-btn[data-variant='primary'] .ap-kbd {
-    background-color: transparent !important;
-    border: 1px solid color-mix(in srgb, var(--accent-contrast) 42%, transparent);
-    color: var(--accent-contrast) !important;
+    background-color: #0F293A !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+    color: #E0F2FE !important;
   }
 
   .ap-btn[data-variant='primary']:hover:not([aria-disabled='true']) {
-    background-color: var(--accent-hover);
-    border-color: var(--accent-hover);
+    background-color: var(--accent-nav-fg);
+    border-color: transparent;
   }
 
   .ap-btn[data-variant='ghost'] {
     background-color: transparent;
     border-color: transparent;
-    color: var(--text-muted);
+    box-shadow: none;
+    color: var(--text-secondary);
   }
 
   .ap-btn[data-variant='ghost']:hover:not([aria-disabled='true']) {
-    background-color: var(--bg-elevated);
+    background-color: var(--bg-sunken);
     color: var(--text-primary);
   }
 
   .ap-btn[data-variant='danger'] {
     background-color: var(--status-danger-bg);
-    border-color: transparent;
+    border-color: var(--border-subtle);
+    box-shadow: none;
     color: var(--status-danger-fg);
   }
 
   .ap-btn[data-variant='danger']:hover:not([aria-disabled='true']) {
-    filter: brightness(0.96);
+    background-color: var(--bg-hover);
   }
 
   .ap-btn[aria-disabled='true'] {
@@ -110,9 +115,9 @@
     width: 32px;
     height: 32px;
     border-radius: var(--radius-sm);
-    background-color: var(--bg-sunken);
-    border: 1px solid transparent;
-    color: var(--text-muted);
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -127,7 +132,7 @@
   .ap-icon-btn[data-size='sm'] {
     width: 30px;
     height: 30px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-xs);
   }
 
   .ap-icon-btn:hover:not([aria-disabled='true']) {

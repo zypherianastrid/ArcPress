@@ -279,7 +279,7 @@
     }
   ],
   "perf_metrics": {
-    "ui_boot_ms": 1921.6
+    "ui_boot_ms": 1626.0
   },
   "console_errors": [],
   "page_errors": [],

@@ -15,7 +15,7 @@
 
 <p align="center">
   <a href="https://github.com/zypherianastrid/ArcPress/releases/latest">
-    <img src="docs/badges/release-v1.5.0-en.svg" alt="Download Windows x64 Setup v1.5.0" />
+    <img src="docs/badges/release-v1.6.0-en.svg" alt="Download Windows x64 Setup v1.6.0" />
   </a>
   <img src="docs/badges/tauri-v2.svg" alt="Tauri v2" />
   <img src="docs/badges/rust-core.svg" alt="Rust Core" />
@@ -28,8 +28,12 @@
 
 **ArcPress** is a fast, native desktop archive manager designed for Windows x64. All archive I/O, compression, decompression, cryptography, checksums, and GPU acceleration run in a native Rust core while keeping the React UI responsive and decoupled via Tauri IPC.
 
-### Key Highlights (v1.5.0)
+### Key Highlights (v1.6.0)
 
+- **Complete UI/UX Redesign — Dark Graphite & Sky Cyan Hardware Aesthetic (v1.6.0)**:
+  - **Precision Dark Graphite Theme**: Default dark graphite surfaces (`#141415` workspace, `#0F0F10` compact `36px` TitleBar / `224px` Sidebar / `28px` mono StatusBar, `#19191B` cards, `#232325` elevated controls, `#2B2B2E` hairline borders) paired with electric **Sky Cyan** (`#38BDF8`) CTAs and a full high-contrast **Light Mode** switch (with automatic Light/Dark TitleBar logo switching).
+  - **Offline Typography Suite**: Bundled **Wix Madefor Display**, **Instrument Sans**, and **Spline Sans Mono** locally via Fontsource for sharp technical clarity and `tabular-nums` alignment with zero CDN requests.
+  - **Upgraded Workflows Across All Views**: Split 12-column Create view with slider speed ticks & savings estimator, direct `Browse Contents` shortcut on Extract, framed Dual-Pane Browser headers with cyan CRC32, status-colored Transfer Queue bars with `Pause all` / `Open folder`, recessed Checksum table + Ed25519 `Paste`, `Auto-saved` & `v1.6.0` indicator in Settings, and compact Mini-Window / Batch progress bars (`axe_serious_critical: 0`, 20/20 E2E pass).
 - **ArcPress Rebrand & Light-First Adaptive Brand Icon (v1.5.0)**:
   - **Rebranded End-to-End**: Renamed desktop app, installer, Windows 11 Explorer shell extension, deep links, and documentation cleanly to **ArcPress** (`ArcPress_1.5.0_x64-setup.exe`).
   - **Light-Primary Icon + Dark Setting Switch**: Uses `Arc-Press-Light.svg` across the main app, Windows `.exe`/installer icon, favicon, and Explorer UI by default, switching the TitleBar logo to the dark emblem only when **Dark** mode is selected in **Settings**.
@@ -76,7 +80,7 @@
 
 <table>
   <tr>
-    <td align="center"><strong>Create Archive (Light Mode &amp; Native RAR5)</strong></td>
+    <td align="center"><strong>Create Archive (Dark Graphite &amp; Native RAR5)</strong></td>
     <td align="center"><strong>Extract Archive &amp; Smart Extract</strong></td>
   </tr>
   <tr>
@@ -101,7 +105,7 @@
   </tr>
   <tr>
     <td align="center"><strong>Dual-Pane Archive &amp; Local Browser</strong></td>
-    <td align="center"><strong>Light Mode, Windows Accent &amp; Hybrid GPU Settings</strong></td>
+    <td align="center"><strong>Dark Graphite, Sky Cyan &amp; Hybrid GPU Settings</strong></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/03-browse-dual-pane.png" alt="Dual Pane Browse" width="100%"/></td>
@@ -156,9 +160,9 @@ Measured in offline Release mode (`opt-level = 3`, `lto = "fat"`, `codegen-units
 
 ## Installation (Windows 64-bit)
 
-Download the latest packaged 64-bit NSIS installer (with custom ArcPress branding & automatic Explorer context menu registration) from [**GitHub Releases (`v1.5.0`)**](https://github.com/zypherianastrid/ArcPress/releases/tag/v1.5.0):
+Download the latest packaged 64-bit NSIS installer (with custom ArcPress branding & automatic Explorer context menu registration) from [**GitHub Releases (`v1.6.0`)**](https://github.com/zypherianastrid/ArcPress/releases/tag/v1.6.0):
 
-- **`ArcPress_1.5.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
+- **`ArcPress_1.6.0_x64-setup.exe`** (`Windows 10 / 11 x86_64`)
 
 > Optional GPU Codec Note: CUDA Driver &amp; OpenCL hardware detection, GPU entropy pre-screening/benchmarking, and VRAM budgeting work out of the box when compatible GPU drivers are installed. Full GPU lossless LZ4/Zstd/Deflate stream compression activates automatically if NVIDIA's redistributable `nvcomp64*.dll` is placed beside `arcpress.exe` or in `%CUDA_PATH%\bin`; otherwise ArcPress seamlessly runs its `zlib-rs` AVX2 SIMD + `zstdmt` CPU fallback.
 

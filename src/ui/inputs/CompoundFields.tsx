@@ -54,6 +54,7 @@ export function NumberField({
           value={String(value)}
           onChange={handleTextChange}
           disabled={disabled}
+          style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}
           role="spinbutton"
           ariaLabel={label ? undefined : 'Number'}
           ariaLabelledBy={label ? labelId : undefined}
@@ -196,6 +197,7 @@ export function PathField({
           onChange={onChange}
           placeholder={placeholder}
           disabled={disabled}
+          style={{ fontFamily: 'var(--font-mono)' }}
           ariaLabel={label ? undefined : placeholder}
           ariaLabelledBy={label ? labelId : undefined}
           ariaDescribedBy={error ? errorId : undefined}

@@ -169,14 +169,16 @@ export function HistoryView({ onOpenInBrowse }: HistoryViewProps) {
           value={filter}
           onChange={setFilter}
           options={[
-            { value: 'all', label: `${locale === 'en' ? 'All' : 'Semua'} (${history.length})` },
+            { value: 'all', label: `${locale === 'en' ? 'All' : 'Semua'} (${history.length})`, icon: 'history' },
             {
               value: 'completed',
               label: `${locale === 'en' ? 'Done' : 'Selesai'} (${history.filter((h) => h.status === 'completed').length})`,
+              icon: 'check',
             },
             {
               value: 'failed',
               label: `${locale === 'en' ? 'Failed/Cancelled' : 'Gagal/Batal'} (${history.filter((h) => h.status !== 'completed').length})`,
+              icon: 'error',
             },
           ]}
         />
@@ -234,7 +236,7 @@ export function HistoryView({ onOpenInBrowse }: HistoryViewProps) {
                       </Text>
                       <Badge tone={badgeTone}>{badgeText}</Badge>
                     </Stack>
-                    <Text variant="caption" tone="muted" truncate className="ap-num">
+                    <Text variant="mono" tone="muted" truncate>
                       {item.outputPath ?? item.errorMessage ?? '—'} ·{' '}
                       {formatBytes(item.totalBytes, locale)} · {dateText}
                     </Text>

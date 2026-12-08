@@ -67,14 +67,19 @@ export function TitleBar({
               alt=""
               aria-hidden="true"
               data-theme-logo={isDarkThemeSetting ? 'dark' : 'light'}
-              width={26}
-              height={26}
+              width={20}
+              height={20}
               draggable={false}
               data-tauri-drag-region=""
               style={{ display: 'block', width: '100%', height: '100%', pointerEvents: 'none' }}
             />
           </Box>
-          <Text weight="semibold" tone="primary" data-tauri-drag-region="">
+          <Text
+            weight="medium"
+            tone="primary"
+            data-tauri-drag-region=""
+            style={{ fontFamily: 'var(--font-headline)', fontSize: 'var(--text-md)' }}
+          >
             {t.app.name}
           </Text>
         </Stack>

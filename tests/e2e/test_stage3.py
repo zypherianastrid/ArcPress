@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -40,7 +41,8 @@ def run_stage3_checks() -> None:
         check=False,
     )
     assert cargo_res.returncode == 0, f"cargo test failed:\n{cargo_res.stdout}\n{cargo_res.stderr}"
-    assert "35 passed; 0 failed" in cargo_res.stdout, f"Unexpected cargo test summary:\n{cargo_res.stdout}"
+    m = re.search(r"(\d+) passed; 0 failed", cargo_res.stdout)
+    assert m and int(m.group(1)) >= 100, f"Unexpected cargo test summary:\n{cargo_res.stdout}"
 
     # 2. Verify all ts-rs bindings exist and map u64 to JS number (not bigint)
     for fname in EXPECTED_BINDINGS:
